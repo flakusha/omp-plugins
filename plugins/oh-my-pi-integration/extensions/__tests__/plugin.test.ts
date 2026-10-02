@@ -208,6 +208,7 @@ describe("integrationPlugin — registration", () => {
       "find-work",
       "recall",
       "receipt",
+      "task",
       "ticket",
       "verify",
       "worktree",

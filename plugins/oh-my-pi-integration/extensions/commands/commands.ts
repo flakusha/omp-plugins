@@ -1,6 +1,6 @@
 /**
  * Global slash commands for the oh-my-pi-integration plugin (`/receipt`,
- * `/verify`, `/recall`, `/find-work`, `/finalize`, `/bookkeep`, `/worktree`, `/wt`, `/ticket`).
+ * `/verify`, `/recall`, `/find-work`, `/finalize`, `/bookkeep`, `/worktree`, `/wt`, `/ticket`, `/task`).
  *
  * Registered from the plugin factory (see index.ts), so they ship with the
  * extension payload and resolve in the default agent and every profile.
@@ -31,6 +31,7 @@ import { finishReceiptJob, receiptCompletions, showReceipt } from "./commands/re
 import { argumentItems } from "./completions";
 import { registerFinalize } from "./finalize";
 import { registerFindWork } from "./find-work";
+import { registerTask } from "./task";
 import { registerTicket } from "./ticket";
 import { registerWorktree } from "./worktree";
 import { registerWt } from "./wt";
@@ -62,7 +63,7 @@ export function buildVerifyPrompt(extra: string): string {
   return extra ? `${base}\n\nExtra focus from the user: ${extra}` : base;
 }
 
-/** Register `/receipt`, `/verify`, `/recall`, `/find-work`, `/finalize`, `/bookkeep`, `/worktree`, `/wt`, `/ticket` on the plugin factory's `pi`. */
+/** Register `/receipt`, `/verify`, `/recall`, `/find-work`, `/finalize`, `/bookkeep`, `/worktree`, `/wt`, `/ticket`, `/task` on the plugin factory's `pi`. */
 export function registerCommands(pi: ExtensionAPI): void {
   pi.registerCommand("receipt", {
     description: "Show the project job ledger; `/receipt done <id>` marks a job finished",
@@ -107,4 +108,5 @@ export function registerCommands(pi: ExtensionAPI): void {
   registerWorktree(pi);
   registerWt(pi);
   registerTicket(pi);
+  registerTask(pi);
 }

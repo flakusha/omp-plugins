@@ -1,0 +1,206 @@
+/**
+ * Tests for the `/task` slash command: pure parser coverage (aliases,
+ * conflicts, enum/limit validation, slug derivation) and handler behavior
+ * against a FakePi (usage errors notify, happy path sends the built
+ * prompt with the user directive last).
+ *
+ * Resource contract (parallel-safe): pure functions + in-memory fakes;
+ * no filesystem, subprocess, or shared state.
+ */
+
+import { describe, expect, it } from "bun:test";
+import type { ExtensionAPI, ExtensionCommandContext } from "@oh-my-pi/pi-coding-agent";
+import { buildTaskPrompt, registerTask, TASK_USAGE } from "../commands/task";
+import { isGateCsv, parseTaskArgs, TaskArgError, taskSlug } from "../commands/task/parse";
+
+type CommandHandler = (args: string, ctx: ExtensionCommandContext) => Promise<void>;
+
+class FakePi {
+  commands = new Map<string, { description?: string; handler: CommandHandler }>();
+  sentUserMessages: string[] = [];
+
+  registerCommand(name: string, opts: { description?: string; handler: CommandHandler }): void {
+    this.commands.set(name, opts);
+  }
+
+  async sendUserMessage(content: string): Promise<void> {
+    this.sentUserMessages.push(content);
+  }
+}
+
+function makeCtx(notified: Array<[string, string | undefined]> = []): ExtensionCommandContext {
+  return {
+    ui: { notify: (message: string, level?: string) => notified.push([message, level]) },
+  } as unknown as ExtensionCommandContext;
+}
+
+function taskHandler(pi: FakePi): CommandHandler {
+  const handler = pi.commands.get("task")?.handler;
+  if (!handler) throw new Error("/task not registered");
+  return handler;
+}
+
+function emptyFlags(): Parameters<typeof buildTaskPrompt>[0] {
+  return { directive: "", strict: false, tickets: [], follow: [], careful: [], docs: [] };
+}
+
+describe("parseTaskArgs", () => {
+  it("accepts every -m/-d/--message/--directive alias and positional text", () => {
+    for (const alias of ["-m", "-d", "--message", "--directive"]) {
+      expect(parseTaskArgs([alias, "fix the bug"]).directive).toBe("fix the bug");
+    }
+    expect(parseTaskArgs(["fix", "login", "race"]).directive).toBe("fix login race");
+  });
+
+  it("splits --flag=value inline forms", () => {
+    const flags = parseTaskArgs(["--jobs=3", "--agents=-1", "--skills=min"]);
+    expect(flags.jobs).toBe(3);
+    expect(flags.agents).toBe(-1);
+    expect(flags.skills).toBe("min");
+  });
+
+  it("rejects conflicting flags", () => {
+    expect(() => parseTaskArgs(["text", "-m", "msg"])).toThrow(TaskArgError);
+    expect(() => parseTaskArgs(["--shallow", "--deep"])).toThrow(TaskArgError);
+    expect(() => parseTaskArgs(["--strict", "-g", "lint"])).toThrow(TaskArgError);
+    expect(() => parseTaskArgs(["-a", "0", "--good", "2"])).toThrow(TaskArgError);
+    expect(() => parseTaskArgs(["--bogus"])).toThrow(/unknown flag/);
+    expect(() => parseTaskArgs(["-m"])).toThrow(/missing value/);
+    expect(() => parseTaskArgs(["-j", "-1"])).toThrow(TaskArgError);
+    expect(() => parseTaskArgs(["-a", "-2"])).toThrow(TaskArgError);
+    expect(() => parseTaskArgs(["-s", "bogus"])).toThrow(TaskArgError);
+  });
+
+  it("treats bare -w as slug-derivation, named/-empty forms explicitly", () => {
+    expect(parseTaskArgs(["-w"]).worktree).toBe(true);
+    expect(parseTaskArgs(["--worktree="]).worktree).toBe(true);
+    expect(parseTaskArgs(["--worktree", "fix-login"]).worktree).toBe("fix-login");
+    expect(parseTaskArgs(["-w", "--deep"]).worktree).toBe(true);
+    expect(parseTaskArgs(["-w", "--deep"]).depth).toBe("deep");
+  });
+
+  it("collects repeatable lines, splits ticket csvs, classifies gates", () => {
+    const flags = parseTaskArgs([
+      "--follow",
+      "repo conventions",
+      "--careful",
+      "lock ordering",
+      "--docs",
+      "AGENTS.md",
+      "--tickets",
+      "BUG-1, FEAT-2",
+      "-g",
+      "lint,format",
+    ]);
+    expect(flags.follow).toEqual(["repo conventions"]);
+    expect(flags.careful).toEqual(["lock ordering"]);
+    expect(flags.docs).toEqual(["AGENTS.md"]);
+    expect(flags.tickets).toEqual(["BUG-1", "FEAT-2"]);
+    expect(flags.gates).toBe("lint,format");
+    expect(isGateCsv("lint,format")).toBe(true);
+    expect(isGateCsv("only check related gates on finalization")).toBe(false);
+  });
+
+  it("derives kebab slugs capped at 40 chars", () => {
+    expect(taskSlug("Fix the Login Race! (v2)")).toBe("fix-the-login-race-v2");
+    expect(taskSlug("!!!")).toBe("");
+    expect(taskSlug("x".repeat(80)).length).toBe(40);
+  });
+
+  it("treats everything after -- as positional task text", () => {
+    expect(parseTaskArgs(["--", "-w", "not-a-flag"]).directive).toBe("-w not-a-flag");
+  });
+});
+
+describe("buildTaskPrompt", () => {
+  it("renders guidance sections with the directive last", () => {
+    const flags = {
+      ...emptyFlags(),
+      agents: 3,
+      depth: "deep" as const,
+      follow: ["existing handler style"],
+      careful: ["lock ordering"],
+      docs: ["AGENTS.md"],
+    };
+    const out = buildTaskPrompt(flags, "add retry logic");
+    expect(out).toContain("# Task");
+    expect(out).toContain("- Subagents: prefer up to 3");
+    expect(out).toContain("- Research: study repository state first");
+    expect(out).toContain("do not read additional skills");
+    expect(out).toContain("- Gates: on finalization run the gates related");
+    expect(out).toContain("- Follow patterns: existing handler style");
+    expect(out).toContain("- Be careful about: lock ordering");
+    expect(out).toContain("- Check repo docs: AGENTS.md");
+    expect(out).toContain("giwt finalize <branch>` from the repo root");
+    expect(out).toContain("## Directive (user - authoritative)");
+    expect(out.trimEnd().endsWith("add retry logic")).toBe(true);
+  });
+
+  it("covers every guidance branch mode", () => {
+    const cases: Array<[string, Parameters<typeof buildTaskPrompt>[0]]> = [
+      ["a0", { ...emptyFlags(), agents: 0 }],
+      ["amax", { ...emptyFlags(), agents: -1 }],
+      ["asplit", { ...emptyFlags(), good: 2, fast: 3 }],
+      ["gnone", { ...emptyFlags(), gates: "none" }],
+      ["gprose", { ...emptyFlags(), gates: "only check related gates on finalization" }],
+      ["gstrict", { ...emptyFlags(), strict: true }],
+      ["smin", { ...emptyFlags(), skills: "min" as const }],
+      ["smax", { ...emptyFlags(), skills: "max" as const }],
+      ["sreasonable", { ...emptyFlags(), skills: "reasonable" as const }],
+      ["shallow", { ...emptyFlags(), depth: "shallow" as const }],
+      ["gcsv", { ...emptyFlags(), gates: "lint,format" }],
+      [
+        "wtfull",
+        { ...emptyFlags(), worktree: "named-wt", base: "main", tickets: ["BUG-1", "FEAT-2"] },
+      ],
+    ];
+    const outs = cases.map(([name, flags]) => [name, buildTaskPrompt(flags, "t")] as const);
+    const get = (name: string): string => outs.find(([n]) => n === name)?.[1] ?? "";
+    expect(get("a0")).toContain("do not use any subagents");
+    expect(get("amax")).toContain("as many as possible until the rate limit");
+    expect(get("asplit")).toContain("2 good (complex), 3 fast (mechanical)");
+    expect(get("gnone")).toContain("do not skip any gates");
+    expect(get("gprose")).toContain("- Gates: only check related gates on finalization");
+    expect(get("gstrict")).toContain("full gate suite");
+    expect(get("smin")).toContain("avoid advertised/suggested skills");
+    expect(get("smax")).toContain("read the relevant project docs and advertised skills");
+    expect(get("sreasonable")).toContain("directly relevant to this task");
+    expect(get("shallow")).toContain("jump straight in");
+    expect(get("gcsv")).toContain("--skip-gates lint,format");
+    expect(get("wtfull")).toContain("giwt new named-wt main");
+    expect(get("wtfull")).toContain("BUG-1, FEAT-2");
+  });
+
+  it("suppresses finalization for -j 0 and names --jobs otherwise", () => {
+    const noFinalize = buildTaskPrompt({ ...emptyFlags(), jobs: 0 }, "t");
+    expect(noFinalize).toContain("Do not finalize changes");
+    expect(noFinalize).not.toContain("giwt finalize <branch>` from the repo root");
+    const withJobs = buildTaskPrompt({ ...emptyFlags(), jobs: 4 }, "t");
+    expect(withJobs).toContain("--jobs 4");
+  });
+});
+
+describe("/task handler", () => {
+  it("sends the built prompt on the happy path", async () => {
+    const pi = new FakePi();
+    registerTask(pi as unknown as ExtensionAPI);
+    await taskHandler(pi)("add retry logic -a 3 --deep", makeCtx());
+    expect(pi.sentUserMessages.length).toBe(1);
+    expect(pi.sentUserMessages[0]).toContain("prefer up to 3");
+    expect((pi.sentUserMessages[0] ?? "").trimEnd().endsWith("add retry logic")).toBe(true);
+  });
+
+  it("notifies usage on parse errors and missing task text", async () => {
+    const pi = new FakePi();
+    registerTask(pi as unknown as ExtensionAPI);
+    const handler = taskHandler(pi);
+    const notified: Array<[string, string | undefined]> = [];
+    await handler("--bogus", makeCtx(notified));
+    await handler("", makeCtx(notified));
+    expect(notified.length).toBe(2);
+    expect(notified.every(([msg, level]) => level === "error" && msg.includes(TASK_USAGE))).toBe(
+      true,
+    );
+    expect(pi.sentUserMessages.length).toBe(0);
+  });
+});

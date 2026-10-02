@@ -84,7 +84,7 @@ some useful detail
 `;
 
 describe("registerCommands", () => {
-  test("registers receipt, verify, recall, find-work, finalize, bookkeep, worktree, wt, and ticket with descriptions", () => {
+  test("registers receipt, verify, recall, find-work, finalize, bookkeep, worktree, wt, ticket, and task with descriptions", () => {
     const commands = registered();
     expect([...commands.keys()].sort()).toEqual([
       "bookkeep",
@@ -92,6 +92,7 @@ describe("registerCommands", () => {
       "find-work",
       "recall",
       "receipt",
+      "task",
       "ticket",
       "verify",
       "worktree",
