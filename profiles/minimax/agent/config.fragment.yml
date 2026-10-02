@@ -33,12 +33,20 @@ ttsr:
   contextMode: discard
   interruptMode: tool-only
   repeatMode: once
-colorBlindMode: false
+compaction:
+  thresholdPercent: 75
+  thresholdTokens: 200000
+composer:
+  tokenRate: true
 statusLine:
   compactThinkingLevel: false
   separator: powerline
   preset: nerd
-compaction:
-  thresholdTokens: 200000
-dev:
-  autoqaConsent: granted
+terminal:
+  showProgress: true
+display:
+  showTokenUsage: true
+  showTurnTime: true
+  cacheMissMarker: true
+  hideToolActivity: false
+autocompleteMaxVisible: 20

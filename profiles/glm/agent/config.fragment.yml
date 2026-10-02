@@ -6,6 +6,9 @@
 # this file to fully override the assembled result.
 # Runtime (rules/, hooks/, extensions/, skills/, plugins/) is shared with the
 # default profile via installer-created symlinks — see PROFILE-LOADER-RESOLUTION.md.
+theme:
+  dark: dark-equinox
+  light: light
 modelRoles:
   default: zai/glm-5.3
   tiny: zai/glm-5.3-flash:off
@@ -29,18 +32,21 @@ modelRoles:
 task:
   agentModelOverrides:
     sonic: opencode-go/mimo-v2.6-flash:low
+ttsr:
+  contextMode: discard
+  interruptMode: tool-only
+  repeatMode: once
 providers:
   maxInFlightRequests:
     zai: 20
-theme:
-  dark: dark-equinox
 compaction:
   thresholdPercent: 75
   thresholdTokens: 300000
 composer:
   tokenRate: true
 statusLine:
-  separator: powerline-thin
+  compactThinkingLevel: false
+  separator: powerline
   preset: nerd
 terminal:
   showProgress: true
@@ -49,3 +55,4 @@ display:
   showTurnTime: true
   cacheMissMarker: true
   hideToolActivity: false
+autocompleteMaxVisible: 20
