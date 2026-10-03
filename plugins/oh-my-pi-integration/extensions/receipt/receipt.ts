@@ -29,7 +29,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import type { CustomMessagePayload } from "@oh-my-pi/pi-coding-agent";
 import { resolveGiwtConfig } from "../util/giwt-config";
-import { formatGiwtLedgerFooter, readGiwtLedger } from "./giwt-bridge";
+import { formatGiwtLedgerFooter, type GiwtLedgerEntry, readGiwtLedger } from "./giwt-bridge";
+import { activeLedgerWatcher, type LedgerWatchRecord } from "./ledger-watch";
 import { atomicWrite, carry } from "./receipt-carry";
 import { type CarryResult, RECEIPT_KEEP, RECEIPT_MAX_LINES } from "./receipt-doc";
 
@@ -91,10 +92,34 @@ function buildSourcesLabel(
   return parts.join(" + ");
 }
 
+/**
+ * Map normalized watcher records to receipt entries, mirroring
+ * readGiwtLedger's mapping exactly: GL-NN ids newest-first, v1-originated
+ * records surface as state "observed" (the watcher normalized them on
+ * read), summary from msg.
+ */
+function mapWatchRecordsToEntries(records: LedgerWatchRecord[]): GiwtLedgerEntry[] {
+  return records.map((r, i) => ({
+    id: `GL-${String(i + 1).padStart(2, "0")}`,
+    table: "job" as const,
+    state: "observed" as const,
+    summary: r.msg,
+    ts: r.ts,
+    cmd: r.cmd,
+    branch: r.branch,
+    pid: r.pid,
+  }));
+}
+
 /** Read giwt's `.ledger.jsonl` if giwt is available; else empty. */
 function readGiwtFooter(treeDir: string, available: boolean): string[] {
   if (!available) return [];
-  return formatGiwtLedgerFooter(readGiwtLedger(treeDir));
+  // Prefer the live watcher's cached snapshot (no per-turn re-read); fall
+  // back to the one-shot file read when no watcher is installed.
+  const snapshot = activeLedgerWatcher()?.snapshot();
+  const entries =
+    snapshot !== undefined ? mapWatchRecordsToEntries(snapshot) : readGiwtLedger(treeDir);
+  return formatGiwtLedgerFooter(entries);
 }
 
 /**

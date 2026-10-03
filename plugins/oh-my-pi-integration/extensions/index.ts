@@ -35,6 +35,7 @@ import { registerLoadSpread } from "./plugin/load-spread";
 import { registerMemoryBuffer } from "./plugin/memory-buffer";
 import { registerPostEditLint } from "./plugin/post-edit-lint";
 import { registerTurnStartRetrieval } from "./plugin/retrieval";
+import { installDefaultLedgerWatcher } from "./receipt/ledger-watch";
 import { carryReceipt } from "./receipt/receipt";
 import { drainTmpWrites, installTmpWriteTracker } from "./util/tmp-write-tracker";
 import { createWorktreeBaseApplier } from "./util/worktree-base";
@@ -65,6 +66,11 @@ export default function integrationPlugin(pi: ExtensionAPI): void {
   // track against the original root). Skipped entirely when the receipt is
   // opted out; draining when uninstalled is a cheap empty list.
   if (process.env?.PI_RECEIPT_DISABLE !== "1") installTmpWriteTracker(process.cwd());
+
+  // Ledger watch: stream giwt's .ledger.jsonl so readGiwtFooter serves the
+  // cached snapshot instead of re-reading the file each turn. No-op when
+  // giwt is not configured for this cwd.
+  if (process.env?.PI_RECEIPT_DISABLE !== "1") installDefaultLedgerWatcher(process.cwd());
 
   pi.on("before_agent_start", async (_event, ctx: ExtensionContext) => {
     try {

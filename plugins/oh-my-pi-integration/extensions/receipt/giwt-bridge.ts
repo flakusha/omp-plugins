@@ -12,36 +12,89 @@
  *
  * Mapping:
  *   LedgerRecord → receipt-compatible entry with id "GL-{index}",
- *   summary from record.msg, state always "observed".
+ *   summary from record.msg, state from the record (v2) or the v1
+ *   "observed" fallback applied by normalizeRecord.
  *
  * Best-effort by contract: a missing/corrupt ledger returns [] silently.
  */
 
 import { existsSync, readFileSync } from "node:fs";
 
-/**
- * Local type mirroring giwt's LedgerRecord (v1 schema). Avoids a hard
- * dependency on the giwt package at type-check time — the runtime shape
- * is validated by the `parsed.v === 1` check in `readGiwtLedger`.
- */
-interface LedgerRecord {
-  v: 1;
+/** Ledger schema version this reader understands (v2). */
+const LEDGER_SCHEMA_VERSION = 2;
+
+/** Writer-side ledger states (v2 records only). */
+type LedgerState = "in-progress" | "finished" | "postponed";
+
+/** State as seen by the reader: writer states plus the v1 fallback. */
+export type LedgerReadState = LedgerState | "observed";
+
+/** Optional error block on v2 records. */
+export interface LedgerError {
+  message: string;
+  code?: number;
+  gates?: string[];
+}
+
+/** v2 ledger record — the reader's canonical view. No repo field (single-repo scope). */
+interface LedgerRecordV2 {
+  v: 2;
   ts: string;
   pid: number;
+  agent: string;
   cmd: string;
   branch: string;
   msg: string;
+  state: LedgerState;
+  seq: number;
+  error?: LedgerError;
+}
+
+/**
+ * Reader view of a ledger record: v2 records keep their writer-side
+ * state; v1 records are upgraded to "observed".
+ */
+type LedgerRecordView = Omit<LedgerRecordV2, "state"> & { state: LedgerReadState };
+
+/**
+ * Normalize a raw parsed JSONL line to the reader view: v2 records pass
+ * through as-is; v1 records are upgraded (state "observed", agent
+ * `pid:<pid>`, seq 0); anything else is rejected as null.
+ */
+function normalizeRecord(raw: unknown): LedgerRecordView | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.msg !== "string" || typeof r.ts !== "string") return null;
+  if (r.v === LEDGER_SCHEMA_VERSION) {
+    return raw as LedgerRecordV2;
+  }
+  if (r.v === 1 && typeof r.pid === "number") {
+    return {
+      v: 2,
+      ts: r.ts,
+      pid: r.pid,
+      agent: `pid:${r.pid}`,
+      cmd: typeof r.cmd === "string" ? r.cmd : "",
+      branch: typeof r.branch === "string" ? r.branch : "",
+      msg: r.msg,
+      state: "observed",
+      seq: 0,
+    };
+  }
+  return null;
 }
 
 export interface GiwtLedgerEntry {
   id: string;
   table: "job";
-  state: "observed";
+  state: LedgerReadState;
   summary: string;
   ts: string;
   cmd: string;
   branch: string;
   pid: number;
+  agent?: string;
+  error?: LedgerError;
 }
 
 const GIWT_LEDGER_FILENAME = ".ledger.jsonl";
@@ -67,13 +120,11 @@ export function readGiwtLedger(
     return [];
   }
 
-  const records: LedgerRecord[] = [];
+  const records: LedgerRecordView[] = [];
   for (const line of lines.slice(-maxEntries)) {
     try {
-      const parsed = JSON.parse(line) as LedgerRecord;
-      if (parsed && parsed.v === 1 && typeof parsed.msg === "string") {
-        records.push(parsed);
-      }
+      const normalized = normalizeRecord(JSON.parse(line));
+      if (normalized) records.push(normalized);
     } catch {
       // skip corrupt line
     }
@@ -83,12 +134,14 @@ export function readGiwtLedger(
   return records.reverse().map((r, i) => ({
     id: `GL-${String(i + 1).padStart(2, "0")}`,
     table: "job" as const,
-    state: "observed" as const,
+    state: r.state,
     summary: r.msg,
     ts: r.ts,
     cmd: r.cmd,
     branch: r.branch,
     pid: r.pid,
+    agent: r.agent,
+    error: r.error,
   }));
 }
 
