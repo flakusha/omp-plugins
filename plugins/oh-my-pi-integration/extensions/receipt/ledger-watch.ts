@@ -6,8 +6,9 @@
  *
  * stdlib-only: `fs.watch` on the directory containing each ledger file,
  * filtered by filename (dir watches survive the delete/rename phases of
- * atomic rewrites that file watches miss). A per-path byte offset (driven
- * by the pure reader in ledger-watch-core.ts) makes reads incremental;
+ * atomic rewrites that file watches miss). A per-path byte offset plus
+ * held partial tail (driven by the pure reader in ledger-watch-core.ts)
+ * makes reads incremental;
  * a trailing debounce coalesces write bursts into one callback batch per
  * path. When `fs.watch` cannot be armed (throw or "error" event, e.g.
  * ENOSPC), delivery falls back to a `setInterval` poll that keeps the same
@@ -45,6 +46,8 @@ interface PathState {
   path: string;
   dir: string;
   offset: number;
+  /** Unconsumed partial last line (ledger-watch-core `pending`). */
+  pending: Buffer;
   records: LedgerWatchRecord[]; // append order
   watcher: FSWatcher | undefined;
   poller: NodeJS.Timeout | undefined;
@@ -75,6 +78,7 @@ export function createLedgerWatcher(
     path: p,
     dir: dirname(p),
     offset: 0,
+    pending: Buffer.alloc(0),
     records: [],
     watcher: undefined,
     poller: undefined,
@@ -87,8 +91,9 @@ export function createLedgerWatcher(
 
   /** Incremental read for one path; returns newly appended records. */
   function readNew(state: PathState): LedgerWatchRecord[] {
-    const res = readNewRecords(state.path, state.offset);
+    const res = readNewRecords(state.path, state.offset, state.pending);
     state.offset = res.offset;
+    state.pending = res.pending;
     if (res.vanished)
       state.records = []; // file gone: drop the stale cache
     else if (res.rewrote)

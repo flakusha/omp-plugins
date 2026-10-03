@@ -9,9 +9,12 @@
  * Phase 0 (reader-first): writers still emit v1 records; reads normalize
  * every record to a v2 view (v1 → state "observed", agent `pid:<pid>`,
  * seq 0) so later writer cutover needs no change here. Byte offsets drive
- * incremental reads — only complete lines are consumed, so a torn final
- * line is picked up on the next read. Rewrite detection (size < offset or
- * stat/read failure) resets to a full re-read.
+ * incremental reads — only complete lines are consumed, and the held
+ * partial tail is returned as `pending` for the caller to pass back on
+ * the next read. Verifying those bytes at the same offset detects a
+ * prune/rewrite that landed while a torn final line was pending (even one
+ * that does not shrink the file); size < offset and stat/read failures
+ * also reset to a full re-read.
  */
 
 import { closeSync, fstatSync, openSync, readSync, statSync } from "node:fs";
@@ -43,6 +46,8 @@ export interface LedgerReadResult {
   rewrote: boolean;
   /** File vanished entirely: caller should drop its cache. */
   vanished: boolean;
+  /** Unconsumed bytes after the last newline; pass back as `pendingTail`. */
+  pending: Buffer;
 }
 
 /** Normalize one parsed JSON line to the v2 view; null when unrecognizable. */
@@ -137,9 +142,17 @@ export function readRange(path: string, start: number): Buffer {
 
 /**
  * Incremental read from `offset`: returns the newly appended records, the
- * advanced offset, and rewrite/vanish signals so callers can fix caches.
+ * advanced offset, the held partial tail, and rewrite/vanish signals so
+ * callers can fix caches. `pendingTail` is the `pending` Buffer from the
+ * previous call: when non-empty, the file at `offset` must still begin
+ * with those bytes, or the file was pruned/rewritten while a torn final
+ * line was pending and a full re-read resolves it instead of skipping it.
  */
-export function readNewRecords(path: string, offset: number): LedgerReadResult {
+export function readNewRecords(
+  path: string,
+  offset: number,
+  pendingTail?: Buffer,
+): LedgerReadResult {
   let buf: Buffer;
   let rewrote = false;
   try {
@@ -148,6 +161,19 @@ export function readNewRecords(path: string, offset: number): LedgerReadResult {
       rewrote = true;
     }
     buf = readRange(path, offset);
+    if (
+      !rewrote &&
+      pendingTail !== undefined &&
+      pendingTail.length > 0 &&
+      !buf.subarray(0, pendingTail.length).equals(pendingTail)
+    ) {
+      // The held tail is gone from `offset`: the file was pruned/rewritten
+      // while the torn line it starts was pending. Re-read everything so
+      // the record that tail resolves into is not skipped.
+      offset = 0;
+      rewrote = true;
+      buf = readRange(path, 0);
+    }
   } catch {
     // Missing or unreadable: treat as rewrite so a recreated file re-reads.
     offset = 0;
@@ -156,9 +182,15 @@ export function readNewRecords(path: string, offset: number): LedgerReadResult {
       buf = readRange(path, 0);
     } catch {
       // File gone entirely.
-      return { records: [], offset, rewrote, vanished: true };
+      return { records: [], offset, rewrote, vanished: true, pending: Buffer.alloc(0) };
     }
   }
   const { records, consumed } = parseCompleteLines(buf);
-  return { records, offset: offset + consumed, rewrote, vanished: false };
+  return {
+    records,
+    offset: offset + consumed,
+    rewrote,
+    vanished: false,
+    pending: buf.subarray(consumed),
+  };
 }
