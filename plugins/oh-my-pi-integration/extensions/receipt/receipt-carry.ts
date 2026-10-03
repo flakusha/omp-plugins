@@ -55,8 +55,10 @@ function choreFor(entry: ReceiptEntry, n: number, keep: number): "prune" | "stam
  * Rewrite/insert the `session_artifacts = […]` line, preserving layout:
  * replace an existing line in place, else insert directly under the
  * `[carriage]` counter (after the header, or at the top following the
- * leading comment block — bumpCarriage's insertion conventions). Empty or
- * undefined artifacts leave the document untouched. Returns the insertion
+ * leading comment block — bumpCarriage's insertion conventions). An empty
+ * array clears an existing line (empty true state must not leave stale
+ * artifacts behind); removal shifts entries below it back up one line.
+ * `undefined` leaves the document untouched. Returns the insertion
  * index when a line was added (entries below it must shift), else -1.
  */
 function applySessionArtifacts(
@@ -64,7 +66,15 @@ function applySessionArtifacts(
   doc: ReceiptDoc,
   artifacts: string[] | undefined,
 ): number {
-  if (!artifacts || artifacts.length === 0) return -1;
+  if (artifacts === undefined) return -1;
+  if (artifacts.length === 0) {
+    if (doc.artifactsLine >= 0) {
+      lines.splice(doc.artifactsLine, 1);
+      shiftEntriesFrom(doc.entries, doc.artifactsLine + 1, -1);
+      doc.artifactsLine = -1;
+    }
+    return -1;
+  }
   const quoted = artifacts.map((path) => `"${path.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`);
   const rendered = `session_artifacts = [${quoted.join(", ")}]`;
   if (doc.artifactsLine >= 0) {
@@ -109,7 +119,8 @@ function applyChores(doc: ReceiptDoc, n: number, keep: number): void {
 /**
  * Pure carry: bump the receipt counter, apply pruning/stamping chores
  * (descending line order so index math stays trivial), render the footer.
- * Non-empty `artifacts` rewrite/insert the session artifact list first.
+ * `artifacts` rewrite/insert the session artifact list first; an empty
+ * array clears any existing line, `undefined` leaves it untouched.
  */
 export function carry(text: string, keep = RECEIPT_KEEP, artifacts?: string[]): CarryResult {
   const doc = parseReceipt(text);

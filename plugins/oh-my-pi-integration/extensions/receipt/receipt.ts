@@ -26,7 +26,8 @@
  * write — the agent loop is never blocked by the ledger.
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { CustomMessagePayload } from "@oh-my-pi/pi-coding-agent";
 import { resolveGiwtConfig } from "../util/giwt-config";
 import { formatGiwtLedgerFooter, type GiwtLedgerEntry, readGiwtLedger } from "./giwt-bridge";
@@ -45,29 +46,78 @@ export {
 } from "./receipt-doc";
 
 /** Skip both the TOML read/carry/parse path and the footer build when nothing applies. */
+/**
+ * Cross-process lock for the receipt read-modify-write cycle.
+ *
+ * Every concurrent `carryReceipt` reads the TOML, computes chores in memory,
+ * and writes the whole document back; without mutual exclusion two carriers
+ * read the same base and the loser's write reverts the winner's counter bump,
+ * `done_at` stamp, or prune. Mirrors giwt's `withLedgerLock`: `mkdir` is
+ * atomic so one holder wins and the rest poll with jittered sleeps; a
+ * SIGKILLed holder degrades to a bounded-wait fallback where the waiter
+ * proceeds unguarded rather than wedge the receipt. Any lock-mechanism
+ * failure runs the callback directly — the receipt must never fail a carry.
+ */
+const LOCK_DIRNAME = ".receipt.lock";
+
+/** Total wait before a waiter proceeds unguarded (stale-holder fallback). */
+const LOCK_WAIT_MS = 2_000;
+
+/** Poll cadence bounds (ms); jitter de-phases concurrent waiters. */
+const POLL_MIN_MS = 5;
+const POLL_MAX_MS = 25;
+
+/** Run `fn` while holding the receipt.toml's lock. Best-effort, never throws on lock trouble. */
+function withReceiptLock<T>(tomlPath: string, fn: () => T): T {
+  const lockPath = join(dirname(tomlPath), LOCK_DIRNAME);
+  try {
+    const deadline = Date.now() + LOCK_WAIT_MS;
+    for (;;) {
+      try {
+        mkdirSync(lockPath);
+        break; // holder
+      } catch {
+        // EEXIST or hostile dir: held by another carrier (or unusable).
+      }
+      if (Date.now() >= deadline) return fn(); // stale holder: proceed
+      Bun.sleepSync(POLL_MIN_MS + Math.floor(Math.random() * (POLL_MAX_MS - POLL_MIN_MS)));
+    }
+    try {
+      return fn();
+    } finally {
+      rmSync(lockPath, { recursive: true, force: true });
+    }
+  } catch {
+    // Lock mechanism itself failed: best-effort receipt, run unguarded.
+    return fn();
+  }
+}
+
 function readAndCarryToml(tomlPath: string, tmpWrites?: string[]): string[] {
   if (!existsSync(tomlPath)) return [];
-  let text: string;
-  try {
-    text = readFileSync(tomlPath, "utf8");
-  } catch {
-    return [];
-  }
-  let result: CarryResult;
-  try {
-    result = carry(text, RECEIPT_KEEP, tmpWrites);
-  } catch {
-    return []; // malformed beyond tolerance: fail open, never write
-  }
-  // No TOML entries: no carry, no churn — preserve the original guard.
-  // giwt ledger is checked below regardless.
-  if (result.footer.length <= 1) return [];
-  try {
-    atomicWrite(tomlPath, result.text);
-  } catch {
-    /* read-only receipt: still carry the footer this turn */
-  }
-  return result.footer;
+  return withReceiptLock(tomlPath, () => {
+    let text: string;
+    try {
+      text = readFileSync(tomlPath, "utf8");
+    } catch {
+      return [];
+    }
+    let result: CarryResult;
+    try {
+      result = carry(text, RECEIPT_KEEP, tmpWrites);
+    } catch {
+      return []; // malformed beyond tolerance: fail open, never write
+    }
+    // No TOML entries: no carry, no churn — preserve the original guard.
+    // giwt ledger is checked below regardless.
+    if (result.footer.length <= 1) return [];
+    try {
+      atomicWrite(tomlPath, result.text);
+    } catch {
+      /* read-only receipt: still carry the footer this turn */
+    }
+    return result.footer;
+  });
 }
 
 /** Build the joined footer string, truncating with a marker when over the line cap. */

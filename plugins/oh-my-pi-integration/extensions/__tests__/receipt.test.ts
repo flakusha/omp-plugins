@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 // Default import: the tracker patches the fs module surface, which is only
 // visible through property access (named-import bindings are snapshotted
 // at module instantiation, before any patch could land).
+import { spawn } from "node:child_process";
 import nodeFs, {
   existsSync,
   mkdirSync,
@@ -12,6 +13,7 @@ import nodeFs, {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   carry,
   carryReceipt,
@@ -390,13 +392,39 @@ describe("carry — session artifacts", () => {
     expect(carry(text, RECEIPT_KEEP, []).text).not.toContain("session_artifacts");
   });
 
-  test("empty artifacts leave an existing line untouched", () => {
+  test("empty artifacts clear an existing line (no stale session state)", () => {
     const r = carry(
-      'session_artifacts = [".tmp/keep"]\n\n[[job]]\nX-1 = "thing"\n',
+      'session_artifacts = [".tmp/stale"]\n\n[[job]]\nX-1 = "thing"\n',
       RECEIPT_KEEP,
       [],
     );
+    expect(r.text).not.toContain("session_artifacts");
+    expect(r.text).toContain('X-1 = "thing"');
+  });
+
+  test("undefined artifacts leave an existing line untouched", () => {
+    const r = carry('session_artifacts = [".tmp/keep"]\n\n[[job]]\nX-1 = "thing"\n');
     expect(r.text).toContain('session_artifacts = [".tmp/keep"]');
+  });
+
+  test("clearing shifts entries below the removed line back up", () => {
+    const r = carry(
+      'session_artifacts = [".tmp/stale"]\n\n[[job]]\nX-1 = "thing"\nstate = "started"\n',
+      RECEIPT_KEEP,
+      [],
+    );
+    expect(r.text.split("\n")[0]).toBe("[carriage]");
+    expect(r.text).not.toContain("session_artifacts");
+    expect(r.text).toContain('X-1 = "thing"');
+  });
+
+  test("round-trip: write then empty session clears, never leaves stale paths", () => {
+    const once = carry('[[job]]\nX-1 = "thing"\n', RECEIPT_KEEP, [".tmp/a"]);
+    expect(once.text).toContain('session_artifacts = [".tmp/a"]');
+    const twice = carry(once.text, RECEIPT_KEEP, []);
+    expect(twice.text).not.toContain("session_artifacts");
+    expect(twice.text).not.toContain(".tmp/a");
+    expect(twice.footer.some((l) => l.startsWith("artifacts:"))).toBe(false);
   });
 
   test("insertion lands on the real line even when chores prune blocks above", () => {
@@ -573,5 +601,51 @@ describe("tmp write tracker", () => {
     expect(written).toContain('session_artifacts = [".tmp/a", ".tmp/b", ".tmp/c"]');
     expect(result?.message.content).toContain("artifacts: 3 (.tmp/a, .tmp/b, .tmp/c)");
     expect(drainTmpWrites()).toEqual([]); // the receipt write lives outside .tmp/
+  });
+});
+
+describe("carryReceipt — concurrent carries", () => {
+  const CHILD_SCRIPT =
+    "const m = await import(process.env.RECEIPT_MOD);" +
+    "await m.carryReceipt(process.env.RECEIPT_CWD, {});";
+
+  /** Run one child `bun -e` carry against the shared receipt; resolves on exit. */
+  function carryInChild(modPath: string, cwd: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ["-e", CHILD_SCRIPT], {
+        env: { ...process.env, RECEIPT_MOD: modPath, RECEIPT_CWD: cwd },
+        stdio: ["ignore", "ignore", "pipe"],
+      });
+      let stderr = "";
+      child.stderr?.on("data", (chunk: Buffer) => {
+        stderr += chunk.toString();
+      });
+      child.on("exit", (code) =>
+        code === 0 ? resolve() : reject(new Error(`carry child exited ${code}: ${stderr}`)),
+      );
+    });
+  }
+
+  test("concurrent carries serialize: every bump and the prune survive", async () => {
+    const cwd = tempDir("receipt-race-");
+    mkdirSync(join(cwd, ".omp"));
+    writeFileSync(join(cwd, ".omp", "receipt.toml"), EXAMPLE);
+    const modPath = fileURLToPath(new URL("../receipt/receipt.ts", import.meta.url));
+    const toml = join(cwd, ".omp", "receipt.toml");
+
+    // Five carriers race on the same file. Serialized, each bumps `[carriage] n`
+    // from the previous writer's result: 1..5. F-01 (finished, done_at = 1) is
+    // pruned once n - done_at > RECEIPT_KEEP, i.e. at n = 5. A racy
+    // read-modify-write loses updates: everyone reads the same stale base and
+    // the last write reverts the others' bumps/stamps/prunes.
+    const CARRIES = 5;
+    await Promise.all(Array.from({ length: CARRIES }, () => carryInChild(modPath, cwd)));
+
+    const written = readFileSync(toml, "utf8");
+    expect(written).toContain("n = 5");
+    expect(written).not.toContain("F-01"); // prune applied from a fresh base, not reverted
+    expect(written).toContain("F-02"); // in-progress job untouched
+    expect(written).toContain("F-03"); // postponed job untouched
+    expect(existsSync(join(cwd, ".omp", ".receipt.lock"))).toBe(false); // lock released
   });
 });
