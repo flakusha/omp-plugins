@@ -17,7 +17,7 @@
     "status": "done"
   },
   "BUG-FIND-WORK-CLOSED-EPIC-RECONCILIATION-STUBS-LEAK-INTO-ROSTER": {
-    "hash": "pending",
+    "hash": "d0e8383",
     "extid": "BUG-FIND-WORK-CLOSED-EPIC-RECONCILIATION-STUBS-LEAK-INTO-ROSTER",
     "type": "BUG",
     "title": "find-work: closed EPIC reconciliation stubs leak into roster",
@@ -26,10 +26,11 @@
     "epic": "",
     "tags": [],
     "source": ".plan/tickets/BUG-find-work-closed-epic-reconciliation-stubs-leak-into-roster.md",
-    "status": "done"
+    "status": "done",
+    "git_issue": "d0e8383"
   },
   "BUG-FIND-WORK-STATUS-DONE-RE-MISSES-VOCABULARY-WONTFIX-AND-POSTP": {
-    "hash": "pending",
+    "hash": "f178ada",
     "extid": "BUG-FIND-WORK-STATUS-DONE-RE-MISSES-VOCABULARY-WONTFIX-AND-POSTP",
     "type": "BUG",
     "title": "find-work STATUS_DONE_RE misses vocabulary Wontfix and Postponed, leaking them into the open roster",
@@ -40,7 +41,8 @@
       "roster"
     ],
     "source": ".plan/tickets/BUG-find-work-status-done-re-misses-vocabulary-wontfix-and-postp.md",
-    "status": "done"
+    "status": "done",
+    "git_issue": "f178ada"
   },
   "FEAT-INTEGRATE-GIWT-CLI-INTO-OMP-PLUGIN-EXTENSION": {
     "hash": "50f4cac",
@@ -54,6 +56,36 @@
     "tags": [],
     "source": ".plan/tickets/FEAT-integrate-giwt-cli-into-omp-plugin-extension.md",
     "status": "done"
+  },
+  "FEAT-LEDGER-BRIDGE-V2-REWORK": {
+    "hash": "pending",
+    "extid": "FEAT-LEDGER-BRIDGE-V2-REWORK",
+    "type": "FEAT",
+    "title": "ledger bridge v2 rework (local mirror + normalize-on-read)",
+    "label": "feat",
+    "priority": "Medium",
+    "epic": "",
+    "tags": [
+      "ledger",
+      "receipt"
+    ],
+    "source": ".plan/tickets/FEAT-ledger-bridge-v2-rework.md",
+    "status": "Not Started"
+  },
+  "FEAT-LEDGER-WATCHER-EVENT-DRIVEN": {
+    "hash": "pending",
+    "extid": "FEAT-LEDGER-WATCHER-EVENT-DRIVEN",
+    "type": "FEAT",
+    "title": "ledger watcher event-driven (createLedgerWatcher + plugin install)",
+    "label": "feat",
+    "priority": "Medium",
+    "epic": "",
+    "tags": [
+      "ledger",
+      "receipt"
+    ],
+    "source": ".plan/tickets/FEAT-ledger-watcher-event-driven.md",
+    "status": "Not Started"
   },
   "FEAT-SURFACE-GIWT-RUN-RECORDS-IN-FIND-WORK-DISCOVERY": {
     "hash": "a3a2e3b",
