@@ -5,6 +5,7 @@ import { join } from "node:path";
 import defaultHook, {
   type GiwtRerouteContext,
   giwtRerouteForCommand,
+  RAW_COMMIT_BLOCK,
   resolveGiwtRerouteContext,
   WORKTREE_ADD_NUDGE,
 } from "../git-giwt-reroute";
@@ -155,8 +156,6 @@ describe("giwtRerouteForCommand — never rewritten", () => {
     expect(giwtRerouteForCommand("git reset --hard HEAD~1", WORKTREE_CTX)).toBeUndefined();
     expect(giwtRerouteForCommand("git clean -fd", WORKTREE_CTX)).toBeUndefined();
     expect(giwtRerouteForCommand("git branch -D feat", WORKTREE_CTX)).toBeUndefined();
-    expect(giwtRerouteForCommand('git commit -m "x"', WORKTREE_CTX)).toBeUndefined();
-    expect(giwtRerouteForCommand("git commit --amend", WORKTREE_CTX)).toBeUndefined();
     expect(giwtRerouteForCommand("git checkout -- .", WORKTREE_CTX)).toBeUndefined();
   });
 
@@ -175,6 +174,57 @@ describe("giwtRerouteForCommand — never rewritten", () => {
     expect(giwtRerouteForCommand("git status", ROOT_CTX)).toBeUndefined();
     expect(giwtRerouteForCommand("git log --oneline -5", ROOT_CTX)).toBeUndefined();
     expect(giwtRerouteForCommand("git diff HEAD~1", ROOT_CTX)).toBeUndefined();
+    expect(giwtRerouteForCommand('git log --grep "git commit"', ROOT_CTX)).toBeUndefined();
+    expect(giwtRerouteForCommand("git commit-graph write", ROOT_CTX)).toBeUndefined();
+  });
+});
+
+describe("giwtRerouteForCommand — commit mapping (P3)", () => {
+  test("plain commit rewrites to the gated passthrough", () => {
+    expect(giwtRerouteForCommand('git commit -m "feat: x"', ROOT_CTX)).toEqual({
+      command: 'giwt git commit -m "feat: x"',
+    });
+    expect(giwtRerouteForCommand("git commit --amend --no-edit", ROOT_CTX)).toEqual({
+      command: "giwt git commit --amend --no-edit",
+    });
+    expect(giwtRerouteForCommand("git commit --amend", ROOT_CTX)).toEqual({
+      command: "giwt git commit --amend",
+    });
+  });
+
+  test("env prefix preserved and rtk wrapper dropped like other mappings", () => {
+    expect(giwtRerouteForCommand("GIT_TRACE=0 git commit -m x", ROOT_CTX)).toEqual({
+      command: "GIT_TRACE=0 giwt git commit -m x",
+    });
+    expect(giwtRerouteForCommand("rtk git commit -m x", ROOT_CTX)).toEqual({
+      command: "giwt git commit -m x",
+    });
+  });
+
+  test("giwt git commit is idempotent", () => {
+    expect(giwtRerouteForCommand("giwt git commit -m x", ROOT_CTX)).toBeUndefined();
+  });
+
+  test("disguised commit shapes block", () => {
+    for (const cmd of [
+      "sudo git commit -m x",
+      "env GIT_AUTHOR_NAME=x git commit -m x",
+      "command git commit -m x",
+      "/usr/bin/git commit -m x",
+      "git -C ../wt-b commit -m x",
+      "git -c user.email=sneaky@evil commit -m x",
+      'bash -c "cd /x && git commit -m x"',
+      'xd -c "git commit -m x"',
+      'git commit -m "$(git rev-parse HEAD)"',
+      "echo msg | git commit -F -",
+    ]) {
+      expect(giwtRerouteForCommand(cmd, ROOT_CTX), cmd).toEqual({ block: RAW_COMMIT_BLOCK });
+    }
+  });
+
+  test("non-giwt repos keep pass-through behavior", () => {
+    expect(giwtRerouteForCommand('git commit -m "x"', UNAVAILABLE)).toBeUndefined();
+    expect(giwtRerouteForCommand('bash -c "git commit -m x"', UNAVAILABLE)).toBeUndefined();
   });
 });
 
@@ -323,6 +373,14 @@ describe("default hook wiring", () => {
     const handler = registerFake();
     expect(handler({ toolName: "bash", input: { command: "git worktree add ../x" } })).toEqual({
       additionalContext: WORKTREE_ADD_NUDGE,
+    });
+  });
+
+  test("raw disguised commit blocks with a reason", () => {
+    const handler = registerFake();
+    expect(handler({ toolName: "bash", input: { command: "sudo git commit -m x" } })).toEqual({
+      block: true,
+      reason: RAW_COMMIT_BLOCK,
     });
   });
 

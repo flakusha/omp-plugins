@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 omp-plugins Contributors
 
-// git → giwt reroute (pre-hook): rewrite exact-argv `git` worktree/merge/rebase
-// shapes to their `giwt` equivalents so giwt (ledger, finalize gates, GPG
-// signing) is the enforcement point for the worktree lifecycle.
+// git → giwt reroute (pre-hook): rewrite exact-argv `git` worktree/merge/rebase/
+// commit shapes to their `giwt` equivalents so giwt (ledger, finalize gates, GPG
+// signing, pinned credentials, Co-Authored-By policy, message validation) is
+// the enforcement point for the worktree lifecycle.
 //
-// Scope (deliberately narrow — P1+P2; the commit mapping is deferred):
+// Scope (P1+P2+P3):
 //
 //   git worktree list          -> giwt list          (bare form only)
 //   git worktree remove <path> -> giwt remove <path> (single path, no flags)
@@ -16,10 +17,16 @@
 //                                 handles clone-first materialization)
 //   git merge <src>            -> giwt merge <src>   (in-worktree cwd only)
 //   git rebase <target>        -> giwt rebase <target> (in-worktree cwd only)
+//   git commit <args>          -> giwt git commit <args>  (P3; clean argv only)
+//                                 A commit reach in any OTHER shape (wrappers,
+//                                 `git -C/-c` globals, shell-string payloads,
+//                                 expansions inside the message, piped stdin)
+//                                 is BLOCKED — raw `git commit` in a
+//                                 giwt-managed repo bypasses the giwt gates.
 //
 // Never rewritten (config.yml bashInterceptor ask-gates and the
 // harness-evasion-guard stay authoritative): push, stash, config, reset,
-// clean, branch, commit (incl. --amend), checkout/switch/restore,
+// clean, branch, checkout/switch/restore,
 // cherry-pick/revert/tag/apply/am, `worktree move|lock|unlock|repair`,
 // `merge --abort|--continue`, `rebase --abort|-i|…`.
 //
@@ -71,6 +78,8 @@ export interface GiwtReroute {
   command?: string;
   /** Non-blocking guidance for the model (`additionalContext`). */
   nudge?: string;
+  /** Blocking verdict — a raw `git commit` reach in a non-rewritable shape. */
+  block?: string;
 }
 
 export const WORKTREE_ADD_NUDGE =
@@ -78,9 +87,41 @@ export const WORKTREE_ADD_NUDGE =
   "worktree, `giwt create <branch>` attaches a worktree to an existing branch. Native " +
   "`git worktree add` bypasses the giwt ledger and the finalize gates.";
 
+/** Block reason for a raw `git commit` reach we cannot rewrite to giwt. */
+export const RAW_COMMIT_BLOCK =
+  "raw `git commit` in a giwt-managed repo bypasses the giwt gates (pinned author identity, " +
+  'Co-Authored-By policy, message validation). Re-issue the clean form `git commit -m "…"` ' +
+  "from the repo root — it is rewritten to the gated `giwt git commit`.";
+
+/** Clean-argv commit head (post option-prefix strip) that we rewrite. */
+const COMMIT_HEAD_RE = /^git\s+(commit(?![\w-]).*)$/;
+
+/** A `git … commit` invocation at the segment head under a disguise
+ *  (env assignments, wrapper tokens, command/builtin, full path). */
+const COMMIT_REACH_HEAD_RE =
+  /^\s*(?:(?:[A-Za-z_][\w]*=\S*|(?:sudo|env|nohup|nice|time|timeout))\s+)*(?:command\s+|builtin\s+)?(?:\/(?:usr\/)?(?:bin|sbin)\/)?git\s+commit(?![\w-])/;
+
+/** A `git commit` inside a shell-string payload (`bash -c "… git commit …"`). */
+const COMMIT_REACH_SHELL_C_RE =
+  /(?:^|[\s;&|])(?:(?:sudo|env|nohup)\s+)*(?:(?:ba|z|d|fi)?sh|busybox|ash|ksh|lean-ctx|rtk|xd)\s+(?:-[a-zA-Z]+\s+)*-{1,2}(?:command|eval|c|e)(?:\s+|=)["'][^"']*\bgit\s+commit(?![\w-])/;
+
+/** A `git commit` inside a command substitution in the message args. */
+const COMMIT_REACH_EXPANSION_RE = /[(`][^)`\n`]*?\bgit\s+commit(?![\w-])/;
+
+/**
+ * True when a segment reaches `git commit` in any shape we would otherwise
+ * pass through. Head-anchored (after chain-prefix and git global-option
+ * stripping) so `git log --grep "git commit"` never matches; the shell-c
+ * variant covers quoted inner payloads.
+ */
+function commitReach(seg: string): boolean {
+  if (COMMIT_REACH_HEAD_RE.test(stripGitOptionPrefix(stripChainPrefix(seg)))) return true;
+  return COMMIT_REACH_SHELL_C_RE.test(seg);
+}
+
 /** Git subcommands that must never be rewritten (ask-gates/guard own them). */
 const NEVER_REWRITE_RE =
-  /^git\s+(?:push|stash|config|reset|clean|branch|commit|checkout|switch|restore|cherry-pick|revert|tag|apply|am|format-patch)\b/;
+  /^git\s+(?:push|stash|config|reset|clean|branch|checkout|switch|restore|cherry-pick|revert|tag|apply|am|format-patch)\b/;
 /** Recovery forms (`merge --abort`, `rebase -i`, …) must stay plain git. */
 const GIT_RECOVERY_RE = /^git\s+(?:merge|rebase)\s+--(?:abort|continue|quit|skip|edit-todo)\b/;
 
@@ -110,26 +151,29 @@ export function resolveGiwtRerouteContext(cwd: string): GiwtRerouteContext {
 
 /**
  * Classify one segment. Returns a replacement for the whole segment
- * (env prefix preserved) or a nudge; `{}` means pass-through.
+ * (env prefix preserved), a nudge, a block verdict, or `{}` for
+ * pass-through. A raw `git commit` reach never passes silently: clean
+ * argv rewrites to `giwt git commit`, every other shape blocks.
  */
 function classifySegment(
   seg: string,
   ctx: GiwtRerouteContext,
-): { replacement?: string; nudge?: string } {
+): { replacement?: string; nudge?: string; block?: string } {
+  const commitBlock = (): { block: string } => ({ block: RAW_COMMIT_BLOCK });
   // Decoration prefixes (cd/pushd/set/noops) — leave for plain git + guard.
-  if (stripChainPrefix(seg) !== seg) return {};
-  if (SHELL_EXPANSION.test(seg)) return {};
+  if (stripChainPrefix(seg) !== seg) return commitReach(seg) ? commitBlock() : {};
+  if (SHELL_EXPANSION.test(seg)) return commitReach(seg) ? commitBlock() : {};
   // Odd number of unescaped quotes → incomplete syntax; never rewrite.
   const unescaped = seg.replace(/\\./g, "");
   const quoteCount = (unescaped.match(/["']/g) ?? []).length;
-  if (quoteCount % 2 !== 0) return {};
+  if (quoteCount % 2 !== 0) return commitReach(seg) ? commitBlock() : {};
 
   // Leading NAME=value assignments: classify the tail, keep the prefix span.
   const stripped = withoutLeadingEnvAssignments(seg);
   const envPrefix = stripped === null ? "" : seg.slice(0, seg.length - stripped.length);
   let core = stripped ?? seg.trim();
 
-  if (WRAPPER_HEAD_RE.test(core)) return {};
+  if (WRAPPER_HEAD_RE.test(core)) return commitReach(core) ? commitBlock() : {};
 
   // `rtk git <op>` is classified (mapped ops drop the rtk wrapper); bare
   // `rtk`/`omp`/`giwt` heads are already-rerouted shapes — untouched.
@@ -137,11 +181,17 @@ function classifySegment(
   if (rtk?.[0]) core = core.slice(rtk[0].length);
   else if (/^(?:omp|giwt)\b/.test(core)) return {};
 
-  if (!GIT_HEAD_RE.test(core)) return {};
-  // `git -C …`, `git -c key=val …`, bare globals (`--bare`, `-h`, …) → pass.
-  if (stripGitOptionPrefix(core) !== core) return {};
+  if (!GIT_HEAD_RE.test(core)) return commitReach(core) ? commitBlock() : {};
+  // `git -C …`, `git -c key=val …`, bare globals (`--bare`, `-h`, …) → pass
+  // — except a commit reach: `-c user.email=… commit` is the spoof shape.
+  if (stripGitOptionPrefix(core) !== core) return commitReach(core) ? commitBlock() : {};
 
   if (NEVER_REWRITE_RE.test(core) || GIT_RECOVERY_RE.test(core)) return {};
+
+  // P3: raw `git commit` maps to the gated passthrough (clean argv only —
+  // every disguise shape already returned the block verdict above).
+  const commit = COMMIT_HEAD_RE.exec(core);
+  if (commit?.[1]) return { replacement: `${envPrefix}giwt git ${commit[1]}` };
 
   let m = /^git\s+worktree\s+(list|remove|prune|add)\b(.*)$/.exec(core);
   if (m) {
@@ -177,10 +227,22 @@ export function giwtRerouteForCommand(
 ): GiwtReroute | undefined {
   if (!ctx.available) return undefined;
   if (!command || command.startsWith("#")) return undefined;
-  if (command.includes("$(") || command.includes("`")) return undefined;
-  // Unquoted pipe → at least one stage reads piped stdin; keep plain git.
+  if (command.includes("$(") || command.includes("`")) {
+    // No rewrites (the expansion would re-evaluate differently), but a raw
+    // commit reach still blocks — fail closed for the prohibit policy.
+    return splitCommandSegments(command).some(commitReach) ||
+      COMMIT_REACH_EXPANSION_RE.test(command)
+      ? { block: RAW_COMMIT_BLOCK }
+      : undefined;
+  }
+  // Unquoted pipe → at least one stage reads piped stdin; keep plain git —
+  // except a commit reach (`echo msg | git commit -F -` is still raw).
   const noEscapes = command.replace(/\\./g, "").replace(/"[^"]*"|'[^']*'/g, "");
-  if (noEscapes.includes("|")) return undefined;
+  if (noEscapes.includes("|")) {
+    return splitCommandSegments(command).some(commitReach)
+      ? { block: RAW_COMMIT_BLOCK }
+      : undefined;
+  }
 
   const segments = splitCommandSegments(command);
   if (segments.length === 0) return undefined;
@@ -194,6 +256,7 @@ export function giwtRerouteForCommand(
     if (start < 0) return undefined;
     cursor = start + seg.length;
     const verdict = classifySegment(seg, ctx);
+    if (verdict.block !== undefined) return { block: verdict.block };
     if (verdict.replacement !== undefined) {
       out = out.slice(0, start) + verdict.replacement + out.slice(cursor);
       cursor = start + verdict.replacement.length;
@@ -210,6 +273,7 @@ export function giwtRerouteForCommand(
  * Tool-call hook: rewrites bash commands toward giwt. Returns the harness
  * `ToolCallEventResult` shape — `{ input }` for rewrites (preserving every
  * other bash parameter), `{ additionalContext }` for the worktree-add nudge,
+ * `{ block, reason }` for a raw-commit reach in a non-rewritable shape,
  * `undefined` to pass through. Never throws.
  */
 export default function (pi: HookAPI): void {
@@ -222,6 +286,7 @@ export default function (pi: HookAPI): void {
       if (!ctx.available) return undefined;
       const reroute = giwtRerouteForCommand(command, ctx);
       if (!reroute) return undefined;
+      if (reroute.block !== undefined) return { block: true, reason: reroute.block };
       if (reroute.command !== undefined && reroute.command !== command) {
         return { input: { ...event.input, command: reroute.command } };
       }

@@ -95,13 +95,17 @@ plugin can be installed directly with `omp plugin install`.
   (only when the session cwd sits inside `tree/`), and a non-blocking nudge
   toward `giwt new` / `giwt create` for `git worktree add` (the harness's own
   `rewriteGitWorktreeAdd` still handles clone-first materialization).
-  `rtk git <op>` is classified too. **Never rewritten:** push, stash, config,
-  reset, clean, `branch -D`, commit (incl. `--amend`), and all
+  `rtk git <op>` is classified too. `git commit <args>` → `giwt git commit <args>`
+  (clean argv only) — and a `git commit` reach in ANY other shape (wrappers,
+  `git -C`/`git -c key=val`, shell-string payloads, expansions in the message,
+  piped stdin) **blocks** with a pointer to the clean form: raw commits in a
+  giwt-managed repo would bypass the pinned credentials, the Co-Authored-By
+  policy, and the message validation. **Never rewritten:** push, stash, config,
+  reset, clean, `branch -D`, and all
   recovery/interactive forms — the `bashInterceptor` ask-gates and
-  `harness-evasion-guard` stay authoritative. `git -C`/`git -c key=val`,
-  wrapper tokens (sudo/env/nohup/…), `$()`/backticks, unquoted pipes, and
-  repos without a resolvable giwt root all pass through untouched; the hook
-  fails open.
+  `harness-evasion-guard` stay authoritative. Repos without a resolvable giwt
+  root keep today's behavior; the hook fails open everywhere except the
+  commit-reach block.
 
 #### rtk + lean-ctx bash surface
 
