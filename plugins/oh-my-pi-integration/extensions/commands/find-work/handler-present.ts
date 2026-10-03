@@ -48,9 +48,18 @@ export async function runAsk(
   if (typeof ctx.ui.askDialog === "function") {
     const page = args.page ?? DEFAULT_PAGE;
     const index = buildLabelIndex(labeled);
-    const result = await ctx.ui.askDialog(buildAskQuestions(labeled, page), {
-      timeout: ASK_DIALOG_TIMEOUT_MS,
-    });
+    const result = await Promise.race([
+      ctx.ui.askDialog(buildAskQuestions(labeled, page), {
+        timeout: ASK_DIALOG_TIMEOUT_MS,
+      }),
+      new Promise<"timeout">((resolve) =>
+        setTimeout(() => resolve("timeout"), ASK_DIALOG_TIMEOUT_MS),
+      ),
+    ]);
+    if (result === "timeout") {
+      ctx.ui.notify("find-work: ask dialog timed out", "warning");
+      return;
+    }
     if (result === undefined) {
       ctx.ui.notify("find-work: cancelled", "info");
       return;
