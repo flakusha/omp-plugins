@@ -18,6 +18,7 @@ import type {
   ExtensionCommandContext,
 } from "@oh-my-pi/pi-coding-agent";
 import { detectFinalizeEnv } from "./finalize";
+import { ASK_DIALOG_TIMEOUT_MS } from "./find-work/keywords";
 import { planTickets, receiptTickets } from "./find-work/roster-receipt-plan";
 import type { WorkTicket } from "./find-work/types";
 import { type ParsedTask, parseTaskArgs, TaskArgError } from "./task/parse";
@@ -50,7 +51,9 @@ export interface AskCapableContext extends ExtensionCommandContext {
   };
 }
 
-/** Open-work roster for the pre-select dialog: .plan + receipt, fs-only. */
+/** Open-work roster for the pre-select dialog: .plan + receipt, fs-only.
+ * Deduped by tracker id — a receipt job and its `.plan` ticket file are
+ * the same work item and must not appear as two dialog options. */
 export function taskWorkOptions(root: string, cap = 12): WorkTicket[] {
   let tickets: WorkTicket[] = [];
   try {
@@ -58,7 +61,14 @@ export function taskWorkOptions(root: string, cap = 12): WorkTicket[] {
   } catch {
     tickets = [];
   }
-  return tickets.slice(0, cap);
+  const seen = new Set<string>();
+  const deduped: WorkTicket[] = [];
+  for (const ticket of tickets) {
+    if (seen.has(ticket.id)) continue;
+    seen.add(ticket.id);
+    deduped.push(ticket);
+  }
+  return deduped.slice(0, cap);
 }
 
 /** Detected-environment line for the prompt; best-effort, never throws. */
@@ -77,7 +87,9 @@ async function presentPreSelect(
 ): Promise<string | null> {
   const askDialog = ctx.ui.askDialog;
   if (askDialog === undefined) return null;
-  const result = await askDialog(buildTaskAskQuestions(options), { timeout: 120_000 });
+  const result = await askDialog(buildTaskAskQuestions(options), {
+    timeout: ASK_DIALOG_TIMEOUT_MS,
+  });
   if (result === undefined) {
     ctx.ui.notify("task: cancelled", "info");
     return null;
