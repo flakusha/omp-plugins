@@ -4,11 +4,15 @@
  * against a FakePi (usage errors notify, happy path sends the built
  * prompt with the user directive last).
  *
- * Resource contract (parallel-safe): pure functions + in-memory fakes;
- * no filesystem, subprocess, or shared state.
+ * Resource contract (parallel-safe): pure functions, in-memory fakes, and
+ * per-test mkdtemp roster dirs torn down in afterEach — no ports, no
+ * shared state.
  */
 
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext } from "@oh-my-pi/pi-coding-agent";
 import { buildTaskPrompt, registerTask, TASK_USAGE } from "../commands/task";
 import { isGateCsv, parseTaskArgs, TaskArgError, taskSlug } from "../commands/task/parse";
@@ -43,6 +47,17 @@ function taskHandler(pi: FakePi): CommandHandler {
 function emptyFlags(): Parameters<typeof buildTaskPrompt>[0] {
   return { directive: "", strict: false, tickets: [], follow: [], careful: [], docs: [] };
 }
+
+const tempDirs: string[] = [];
+function tempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
 
 describe("parseTaskArgs", () => {
   it("accepts every -m/-d/--message/--directive alias and positional text", () => {
@@ -201,6 +216,74 @@ describe("/task handler", () => {
     expect(notified.every(([msg, level]) => level === "error" && msg.includes(TASK_USAGE))).toBe(
       true,
     );
+    expect(pi.sentUserMessages.length).toBe(0);
+  });
+});
+
+describe("/task pre-select dialog", () => {
+  const RECEIPT = `[[job]]\nT-01 = "ship the widget"\nstate = "in progress"\n`;
+
+  function dialogCtx(
+    root: string,
+    notified: Array<[string, string | undefined]>,
+    result: Promise<unknown> | unknown,
+  ): ExtensionCommandContext {
+    return {
+      cwd: root,
+      ui: {
+        notify: (message: string, level?: string) => notified.push([message, level]),
+        askDialog: () => Promise.resolve(result) as never,
+      },
+    } as unknown as ExtensionCommandContext;
+  }
+
+  function scaffoldReceipt(root: string): void {
+    mkdirSync(join(root, ".omp"), { recursive: true });
+    writeFileSync(join(root, ".omp", "receipt.toml"), RECEIPT);
+  }
+
+  it("offers roster options and dispatches the selected items with env info", async () => {
+    const root = tempDir("giwt-task-dialog-");
+    scaffoldReceipt(root);
+    const pi = new FakePi();
+    registerTask(pi as unknown as ExtensionAPI);
+    const handler = taskHandler(pi);
+    const notified: Array<[string, string | undefined]> = [];
+    const dialogResult = {
+      kind: "select",
+      results: [{ selectedOptions: ["T-01 — ship the widget"] }],
+    };
+    await handler("-a 2 --deep", dialogCtx(root, notified, dialogResult));
+    const sent = pi.sentUserMessages[0] ?? "";
+    expect(sent).toContain("Take on the selected work items:");
+    expect(sent).toContain("T-01 — ship the widget (receipt)");
+    expect(sent).toContain("Detected environment: repo root");
+    expect(sent).toContain("prefer up to 2");
+    expect(sent.trimEnd().endsWith("ship the widget (receipt)")).toBe(true);
+    expect(notified.length).toBe(0);
+  });
+
+  it("reports cancellation, chat, and empty selection without dispatching", async () => {
+    const root = tempDir("giwt-task-dialog-");
+    scaffoldReceipt(root);
+    const pi = new FakePi();
+    registerTask(pi as unknown as ExtensionAPI);
+    const handler = taskHandler(pi);
+    const notified: Array<[string, string | undefined]> = [];
+    await handler("", dialogCtx(root, notified, undefined));
+    await handler("", dialogCtx(root, notified, { kind: "chat" }));
+    await handler("", dialogCtx(root, notified, { kind: "select", results: [] }));
+    expect(notified.map(([, level]) => level).every((level) => level === "info")).toBe(true);
+    expect(pi.sentUserMessages.length).toBe(0);
+  });
+
+  it("falls back to usage when no roster and no dialog-capable UI", async () => {
+    const pi = new FakePi();
+    registerTask(pi as unknown as ExtensionAPI);
+    const handler = taskHandler(pi);
+    const notified: Array<[string, string | undefined]> = [];
+    await handler("", makeCtx(notified));
+    expect(notified[0]?.[1]).toBe("error");
     expect(pi.sentUserMessages.length).toBe(0);
   });
 });

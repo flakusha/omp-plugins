@@ -31,6 +31,7 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { AGENT_PAYLOADS } from "./agent-payloads";
 import { mergeInterceptorPatterns } from "./install-bash-interceptor";
 import { checkDangerousTarget, invalidateExtensionCaches } from "./install-cache";
 import { assembleProfileConfig } from "./install-config";
@@ -262,104 +263,6 @@ interface InstallCtx {
 
 const PKG_NAME = "oh-my-pi-integration";
 const PROFILE_RUNTIME_SUBDIRS = ["rules", "hooks", "extensions", "skills", "plugins"] as const;
-
-const AGENT_PAYLOADS: readonly [string, string][] = [
-  ["extensions/index.ts", "extensions/index.ts"],
-  ["extensions/commands/commands.ts", "extensions/commands/commands.ts"],
-  ["extensions/commands/finalize.ts", "extensions/commands/finalize.ts"],
-  ["extensions/commands/bookkeep.ts", "extensions/commands/bookkeep.ts"],
-  ["extensions/commands/worktree.ts", "extensions/commands/worktree.ts"],
-  ["extensions/commands/find-work.ts", "extensions/commands/find-work.ts"],
-  ["extensions/commands/wt.ts", "extensions/commands/wt.ts"],
-  ["extensions/commands/completions.ts", "extensions/commands/completions.ts"],
-  ["extensions/util/worktree-base.ts", "extensions/util/worktree-base.ts"],
-  ["extensions/util/lint-feedback.ts", "extensions/util/lint-feedback.ts"],
-  ["extensions/util/plan-frontmatter.ts", "extensions/util/plan-frontmatter.ts"],
-  ["extensions/util/giwt-config.ts", "extensions/util/giwt-config.ts"],
-  ["extensions/util/tmp-write-tracker.ts", "extensions/util/tmp-write-tracker.ts"],
-  ["extensions/guards/gpg-guard.ts", "extensions/guards/gpg-guard.ts"],
-  ["extensions/guards/ssh-guard.ts", "extensions/guards/ssh-guard.ts"],
-  ["extensions/guards/git-destructive-guard.ts", "extensions/guards/git-destructive-guard.ts"],
-  ["extensions/receipt/receipt.ts", "extensions/receipt/receipt.ts"],
-  ["extensions/receipt/receipt-doc.ts", "extensions/receipt/receipt-doc.ts"],
-  ["extensions/receipt/receipt-carry.ts", "extensions/receipt/receipt-carry.ts"],
-  ["extensions/receipt/giwt-bridge.ts", "extensions/receipt/giwt-bridge.ts"],
-  ["extensions/util/giwt-toml.ts", "extensions/util/giwt-toml.ts"],
-  ["extensions/util/giwt-resolve.ts", "extensions/util/giwt-resolve.ts"],
-  ["extensions/util/giwt-resolve-env.ts", "extensions/util/giwt-resolve-env.ts"],
-  ["extensions/util/giwt-dump.ts", "extensions/util/giwt-dump.ts"],
-  ["extensions/plugin/guards.ts", "extensions/plugin/guards.ts"],
-  ["extensions/plugin/post-edit-lint.ts", "extensions/plugin/post-edit-lint.ts"],
-  ["extensions/plugin/memory-buffer.ts", "extensions/plugin/memory-buffer.ts"],
-  ["extensions/plugin/retrieval.ts", "extensions/plugin/retrieval.ts"],
-  ["extensions/plugin/load-spread.ts", "extensions/plugin/load-spread.ts"],
-  ["extensions/commands/commands/recall.ts", "extensions/commands/commands/recall.ts"],
-  ["extensions/commands/commands/receipt-cmd.ts", "extensions/commands/commands/receipt-cmd.ts"],
-  ["extensions/commands/bookkeep/env.ts", "extensions/commands/bookkeep/env.ts"],
-  ["extensions/commands/bookkeep/discover.ts", "extensions/commands/bookkeep/discover.ts"],
-  ["extensions/commands/bookkeep/prompts.ts", "extensions/commands/bookkeep/prompts.ts"],
-  ["extensions/commands/bookkeep/giwt.ts", "extensions/commands/bookkeep/giwt.ts"],
-  ["extensions/commands/bookkeep/actions.ts", "extensions/commands/bookkeep/actions.ts"],
-  ["extensions/commands/bookkeep/completions.ts", "extensions/commands/bookkeep/completions.ts"],
-  ["extensions/commands/bookkeep/scratch.ts", "extensions/commands/bookkeep/scratch.ts"],
-  ["extensions/commands/bookkeep/register.ts", "extensions/commands/bookkeep/register.ts"],
-  ["extensions/commands/ticket.ts", "extensions/commands/ticket.ts"],
-  ["extensions/commands/task.ts", "extensions/commands/task.ts"],
-  ["extensions/commands/task/parse.ts", "extensions/commands/task/parse.ts"],
-  ["extensions/commands/task/flags.ts", "extensions/commands/task/flags.ts"],
-  ["extensions/commands/ticket/env.ts", "extensions/commands/ticket/env.ts"],
-  ["extensions/commands/ticket/parse.ts", "extensions/commands/ticket/parse.ts"],
-  ["extensions/commands/ticket/exec.ts", "extensions/commands/ticket/exec.ts"],
-  ["extensions/commands/ticket/prompt.ts", "extensions/commands/ticket/prompt.ts"],
-  ["extensions/commands/find-work/types.ts", "extensions/commands/find-work/types.ts"],
-  ["extensions/commands/find-work/keywords.ts", "extensions/commands/find-work/keywords.ts"],
-  ["extensions/commands/find-work/classify.ts", "extensions/commands/find-work/classify.ts"],
-  ["extensions/commands/find-work/parse-args.ts", "extensions/commands/find-work/parse-args.ts"],
-  ["extensions/commands/find-work/render.ts", "extensions/commands/find-work/render.ts"],
-  ["extensions/commands/find-work/sources.ts", "extensions/commands/find-work/sources.ts"],
-  ["extensions/commands/find-work/roster.ts", "extensions/commands/find-work/roster.ts"],
-  [
-    "extensions/commands/find-work/roster-receipt-plan.ts",
-    "extensions/commands/find-work/roster-receipt-plan.ts",
-  ],
-  [
-    "extensions/commands/find-work/roster-external.ts",
-    "extensions/commands/find-work/roster-external.ts",
-  ],
-  ["extensions/commands/find-work/todo-scan.ts", "extensions/commands/find-work/todo-scan.ts"],
-  [
-    "extensions/commands/find-work/todo-comment.ts",
-    "extensions/commands/find-work/todo-comment.ts",
-  ],
-  [
-    "extensions/commands/find-work/handler-present.ts",
-    "extensions/commands/find-work/handler-present.ts",
-  ],
-  ["extensions/commands/find-work/merge-parse.ts", "extensions/commands/find-work/merge-parse.ts"],
-  ["extensions/commands/find-work/merge-queue.ts", "extensions/commands/find-work/merge-queue.ts"],
-  ["extensions/commands/find-work/tool-exec.ts", "extensions/commands/find-work/tool-exec.ts"],
-  ["extensions/commands/find-work/lint.ts", "extensions/commands/find-work/lint.ts"],
-  [
-    "extensions/commands/find-work/typecheck-tests.ts",
-    "extensions/commands/find-work/typecheck-tests.ts",
-  ],
-  ["extensions/commands/find-work/knip-jscpd.ts", "extensions/commands/find-work/knip-jscpd.ts"],
-  ["extensions/commands/find-work/doctor.ts", "extensions/commands/find-work/doctor.ts"],
-  [
-    "extensions/commands/find-work/tool-cluster.ts",
-    "extensions/commands/find-work/tool-cluster.ts",
-  ],
-  ["extensions/commands/find-work/search.ts", "extensions/commands/find-work/search.ts"],
-  [
-    "extensions/commands/find-work/patch-review.ts",
-    "extensions/commands/find-work/patch-review.ts",
-  ],
-  ["extensions/commands/find-work/fetch.ts", "extensions/commands/find-work/fetch.ts"],
-  ["extensions/commands/find-work/prompts.ts", "extensions/commands/find-work/prompts.ts"],
-  ["extensions/commands/find-work/handler.ts", "extensions/commands/find-work/handler.ts"],
-  ["hooks/pre/lean-ctx-native-reroute.ts", "hooks/pre/lean-ctx-native-reroute.ts"],
-  ["hooks/pre/harness-evasion-guard.ts", "hooks/pre/harness-evasion-guard.ts"],
-];
 
 function warn(ctx: InstallCtx, message: string): void {
   ctx.deps.err(`  ! ${message}`);
