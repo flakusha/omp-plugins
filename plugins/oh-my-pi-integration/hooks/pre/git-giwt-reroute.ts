@@ -93,17 +93,26 @@ export const RAW_COMMIT_BLOCK =
   'Co-Authored-By policy, message validation). Re-issue the clean form `git commit -m "…"` ' +
   "from the repo root — it is rewritten to the gated `giwt git commit`.";
 
-/** Clean-argv commit head (post option-prefix strip) that we rewrite. */
-const COMMIT_HEAD_RE = /^git\s+(commit(?![\w-]).*)$/;
+/** Clean-argv commit head (post option-prefix strip) that we rewrite.
+ *  `[\s\S]*` so a real multi-line -m message (newlines inside quotes)
+ *  still rewrites — `.` would stop at the first newline and pass raw. */
+const COMMIT_HEAD_RE = /^git\s+(commit(?![\w-])[\s\S]*)$/;
+
+/** Bounded wrapper arguments (timeout 5, nice -n 5, sudo -u root, env FOO=1):
+ *  at most two tokens so `time git log --grep "git commit"` can never
+ *  backtrack into a match on the quoted payload. */
+const WRAPPER_ARGS = "(?:\\s+(?:-\\S+(?:\\s+\\S+)?|\\S+)){0,2}";
 
 /** A `git … commit` invocation at the segment head under a disguise
- *  (env assignments, wrapper tokens, command/builtin, full path). */
-const COMMIT_REACH_HEAD_RE =
-  /^\s*(?:(?:[A-Za-z_][\w]*=\S*|(?:sudo|env|nohup|nice|time|timeout))\s+)*(?:command\s+|builtin\s+)?(?:\/(?:usr\/)?(?:bin|sbin)\/)?git\s+commit(?![\w-])/;
+ *  (env assignments, wrapper tokens + args, command/builtin, full path). */
+const COMMIT_REACH_HEAD_RE = new RegExp(
+  `^\\s*(?:(?:[A-Za-z_][\\w]*=\\S*|(?:sudo|env|nohup|nice|time|timeout)\\b${WRAPPER_ARGS})\\s+)*(?:command\\s+|builtin\\s+)?(?:\\/(?:usr\\/)?(?:bin|sbin)\\/)?git\\s+commit(?![\\w-])`,
+);
 
 /** A `git commit` inside a shell-string payload (`bash -c "… git commit …"`). */
-const COMMIT_REACH_SHELL_C_RE =
-  /(?:^|[\s;&|])(?:(?:sudo|env|nohup)\s+)*(?:(?:ba|z|d|fi)?sh|busybox|ash|ksh|lean-ctx|rtk|xd)\s+(?:-[a-zA-Z]+\s+)*-{1,2}(?:command|eval|c|e)(?:\s+|=)["'][^"']*\bgit\s+commit(?![\w-])/;
+const COMMIT_REACH_SHELL_C_RE = new RegExp(
+  `(?:^|[\\s;&|])(?:(?:sudo|env|nohup|nice|time|timeout)\\b${WRAPPER_ARGS}\\s+)*(?:(?:ba|z|d|fi)?sh|busybox|ash|ksh|lean-ctx|rtk|xd)\\s+(?:-[a-zA-Z]+\\s+)*-{1,2}(?:command|eval|c|e)(?:\\s+|=)["'][^"']*\\bgit\\s+commit(?![\\w-])`,
+);
 
 /** A `git commit` inside a command substitution in the message args. */
 const COMMIT_REACH_EXPANSION_RE = /[(`][^)`\n`]*?\bgit\s+commit(?![\w-])/;

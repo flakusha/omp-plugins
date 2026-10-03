@@ -222,6 +222,23 @@ describe("giwtRerouteForCommand — commit mapping (P3)", () => {
     }
   });
 
+  test("multiline -m rewrites (dotall head), timeout-wrapper args block", () => {
+    expect(giwtRerouteForCommand("git commit -m 'subject\n\nbody'", ROOT_CTX)).toEqual({
+      command: "giwt git commit -m 'subject\n\nbody'",
+    });
+    expect(giwtRerouteForCommand("timeout 5 git commit -m x", ROOT_CTX)).toEqual({
+      block: RAW_COMMIT_BLOCK,
+    });
+    expect(giwtRerouteForCommand("nice -n 5 git commit -m x", ROOT_CTX)).toEqual({
+      block: RAW_COMMIT_BLOCK,
+    });
+    expect(giwtRerouteForCommand('timeout 5 bash -c "git commit -m x"', ROOT_CTX)).toEqual({
+      block: RAW_COMMIT_BLOCK,
+    });
+    // Bounded wrapper args: a log grep mentioning a commit must stay a pass.
+    expect(giwtRerouteForCommand('time git log --grep "git commit"', ROOT_CTX)).toBeUndefined();
+  });
+
   test("non-giwt repos keep pass-through behavior", () => {
     expect(giwtRerouteForCommand('git commit -m "x"', UNAVAILABLE)).toBeUndefined();
     expect(giwtRerouteForCommand('bash -c "git commit -m x"', UNAVAILABLE)).toBeUndefined();
