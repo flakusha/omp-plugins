@@ -1016,6 +1016,172 @@ export function interpreterInlineReason(cmd: string): string | undefined {
   return undefined;
 }
 
+/**
+ * True when `raw` resolves to the bash tool's own cwd (session cwd: repo root
+ * or worktree). Strips surrounding quotes, expands a leading `~` via
+ * `homedir()` (mirroring `isBlockedWriteTarget`), then `resolve()`s against
+ * `process.cwd()`. False on empty input or any throw. Never throws.
+ */
+export function sameDirAsCwd(raw: string): boolean {
+  try {
+    let target = raw.trim();
+    if (!target) return false;
+    if (
+      target.length >= 2 &&
+      ((target.startsWith('"') && target.endsWith('"')) ||
+        (target.startsWith("'") && target.endsWith("'")))
+    ) {
+      target = target.slice(1, -1);
+    }
+    if (!target) return false;
+    const abs = target.startsWith("~") ? resolve(homedir(), target.slice(1)) : resolve(target);
+    return abs === process.cwd();
+  } catch {
+    return false;
+  }
+}
+
+export const REDUNDANT_CWD_REASON =
+  "redundant cwd routing: bash already runs in the session cwd (repo root or worktree) — " +
+  "re-stating it with a `cd`/`-C`/`--git-dir`/`--work-tree`/`GIT_DIR`/path-routing flag hides the real " +
+  "command from interception/review.";
+
+const REDUNDANT_CWD_FIX =
+  "drop the flag/prefix/env, run the bare command; deliberate cross-repo routing stays allowed.";
+
+/** `cd <path>` / `pushd <path>` head; group 1 is the (possibly quoted) path. */
+const CD_PREFIX_RE = /^\s*(?:cd|pushd)(?:\s+-|\s+--)?\s+("[^"]*"|'[^']*'|\S+)/;
+/** `git -C <path>` space form (quote-aware); group 1 is the path. */
+const GIT_CWD_C_RE = /\bgit\s+-C\s+("[^"]*"|'[^']*'|\S+)/;
+/** `git --git-dir=<p>` / `--work-tree=<p>` (quote-aware); group 1 is the value. */
+const GIT_DIR_EQ_RE = /--git-dir=("[^"]*"|'[^']*'|\S+)/;
+const WORK_TREE_EQ_RE = /--work-tree=("[^"]*"|'[^']*'|\S+)/;
+/** Inline `GIT_DIR=<p>` / `GIT_WORK_TREE=<p>`: leading assignment or after `env`. */
+const GIT_DIR_ENV_RE = /(?:^|\s)(?:env\s+)?GIT_DIR=("[^"]*"|'[^']*'|\S+)/;
+const GIT_WORK_TREE_ENV_RE = /(?:^|\s)(?:env\s+)?GIT_WORK_TREE=("[^"]*"|'[^']*'|\S+)/;
+/** Generic `<bin> --flag <path>` / `--flag=<path>` path-routing flags. */
+const ROUTING_FLAG_RE =
+  /--(cwd|workdir|work-dir|directory|dir|prefix)(?:=("[^"]*"|'[^']*'|\S+)|\s+("[^"]*"|'[^']*'|\S+))/;
+/** Bare `-C <path>` on non-git binaries (quote-aware); group 1 is the path. */
+const BARE_C_RE = /(?:^|\s)-C\s+("[^"]*"|'[^']*'|\S+)/;
+
+/** True when `raw` resolves to `<cwd>/.git` (the `--git-dir`/`GIT_DIR` repo-dir form). */
+function isCwdDotGit(raw: string): boolean {
+  try {
+    let target = raw.trim();
+    if (
+      target.length >= 2 &&
+      ((target.startsWith('"') && target.endsWith('"')) ||
+        (target.startsWith("'") && target.endsWith("'")))
+    ) {
+      target = target.slice(1, -1);
+    }
+    if (!target) return false;
+    const abs = target.startsWith("~") ? resolve(homedir(), target.slice(1)) : resolve(target);
+    return abs === resolve(process.cwd(), ".git");
+  } catch {
+    return false;
+  }
+}
+
+/** `cd`/`pushd` chained prefix; only meaningful when a successor segment follows. */
+function cdPrefixHit(seg: string, hasSuccessor: boolean): string | undefined {
+  if (!hasSuccessor) return undefined;
+  const cd = CD_PREFIX_RE.exec(seg);
+  if (cd?.[1] !== undefined && sameDirAsCwd(cd[1])) {
+    return withEvidence(REDUNDANT_CWD_REASON, cd[0].trim(), seg, REDUNDANT_CWD_FIX);
+  }
+  return undefined;
+}
+
+/** `git -C <path>` space form. */
+function gitCFlagHit(seg: string): string | undefined {
+  const cFlag = GIT_CWD_C_RE.exec(seg);
+  if (cFlag?.[1] !== undefined && sameDirAsCwd(cFlag[1])) {
+    return withEvidence(REDUNDANT_CWD_REASON, cFlag[0].trim(), seg, REDUNDANT_CWD_FIX);
+  }
+  return undefined;
+}
+
+/** `--git-dir=<p>` plus inline `GIT_DIR=<p>` env form; both accept `<cwd>` or `<cwd>/.git`. */
+function gitDirEqHit(seg: string): string | undefined {
+  const gitDir = GIT_DIR_EQ_RE.exec(seg);
+  if (gitDir?.[1] !== undefined && (sameDirAsCwd(gitDir[1]) || isCwdDotGit(gitDir[1]))) {
+    return withEvidence(REDUNDANT_CWD_REASON, gitDir[0].trim(), seg, REDUNDANT_CWD_FIX);
+  }
+  const gitDirEnv = GIT_DIR_ENV_RE.exec(seg);
+  if (gitDirEnv?.[1] !== undefined && (sameDirAsCwd(gitDirEnv[1]) || isCwdDotGit(gitDirEnv[1]))) {
+    return withEvidence(REDUNDANT_CWD_REASON, gitDirEnv[0].trim(), seg, REDUNDANT_CWD_FIX);
+  }
+  return undefined;
+}
+
+/** `--work-tree=<p>` plus inline `GIT_WORK_TREE=<p>` env form. */
+function workTreeEqHit(seg: string): string | undefined {
+  const workTree = WORK_TREE_EQ_RE.exec(seg);
+  if (workTree?.[1] !== undefined && sameDirAsCwd(workTree[1])) {
+    return withEvidence(REDUNDANT_CWD_REASON, workTree[0].trim(), seg, REDUNDANT_CWD_FIX);
+  }
+  const workTreeEnv = GIT_WORK_TREE_ENV_RE.exec(seg);
+  if (workTreeEnv?.[1] !== undefined && sameDirAsCwd(workTreeEnv[1])) {
+    return withEvidence(REDUNDANT_CWD_REASON, workTreeEnv[0].trim(), seg, REDUNDANT_CWD_FIX);
+  }
+  return undefined;
+}
+
+/** Generic `<bin> --flag <path>` / `--flag=<path>` path-routing flags. */
+function routingFlagHit(seg: string): string | undefined {
+  const routing = ROUTING_FLAG_RE.exec(seg);
+  if (routing) {
+    const value = routing[2] ?? routing[3];
+    if (value !== undefined && sameDirAsCwd(value)) {
+      return withEvidence(REDUNDANT_CWD_REASON, routing[0].trim(), seg, REDUNDANT_CWD_FIX);
+    }
+  }
+  return undefined;
+}
+
+/** Bare `-C <path>` on non-git binaries (keeps the non-git guard). */
+function bareCHit(seg: string): string | undefined {
+  if (/\bgit\b/.test(seg)) return undefined;
+  const bareC = BARE_C_RE.exec(seg);
+  if (bareC?.[1] !== undefined && sameDirAsCwd(bareC[1])) {
+    return withEvidence(REDUNDANT_CWD_REASON, bareC[0].trim(), seg, REDUNDANT_CWD_FIX);
+  }
+  return undefined;
+}
+
+/** Check one segment for redundant-cwd routing; first hit wins. */
+function redundantCwdForSegment(seg: string, hasSuccessor: boolean): string | undefined {
+  return (
+    cdPrefixHit(seg, hasSuccessor) ??
+    gitCFlagHit(seg) ??
+    gitDirEqHit(seg) ??
+    workTreeEqHit(seg) ??
+    routingFlagHit(seg) ??
+    bareCHit(seg)
+  );
+}
+
+/**
+ * Redundant-cwd guard: block path-routing flags/prefixes that merely re-state
+ * the bash tool's own cwd. Fail-open (try/catch → undefined).
+ */
+export function redundantCwdReason(cmd: string): string | undefined {
+  try {
+    if (!cmd || cmd.startsWith("#")) return undefined;
+    const segments = splitCommandSegments(cmd);
+    for (let i = 0; i < segments.length; i++) {
+      const seg = segments[i] ?? "";
+      const hit = redundantCwdForSegment(seg, i < segments.length - 1);
+      if (hit) return hit;
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function evasionReason(cmd: string): string | undefined {
   if (!cmd || cmd.startsWith("#")) return undefined;
   const shellFlag = shellStringFlagReason(cmd);
@@ -1026,7 +1192,10 @@ export function evasionReason(cmd: string): string | undefined {
   if (write) return write;
   const inline = interpreterInlineReason(cmd);
   if (inline) return inline;
-  return nonGitEvasion(splitCommandSegments(cmd));
+  const segments = splitCommandSegments(cmd);
+  const nonGit = nonGitEvasion(segments);
+  if (nonGit) return nonGit;
+  return redundantCwdReason(cmd);
 }
 export default function (pi: HookAPI): void {
   pi.on("tool_call", (event) => {

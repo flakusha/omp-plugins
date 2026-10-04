@@ -27,6 +27,8 @@ import {
   gitMutatingReason,
   INTERPRETER_INLINE_REASON,
   interpreterInlineReason,
+  REDUNDANT_CWD_REASON,
+  redundantCwdReason,
   splitCommandSegments,
   stripChainPrefix,
   stripGitOptionPrefix,
@@ -671,5 +673,34 @@ describe("block reason evidence contract", () => {
     expect(reason).toContain("matched: `git config set`");
     expect(reason).toContain("git -c");
     expect(reason).toContain("(ask)");
+  });
+});
+
+describe("redundantCwdReason", () => {
+  const cwd = process.cwd();
+  test("blocks cwd-re-stating routing", () => {
+    expect(evasionReason("git -C . status")).toContain(REDUNDANT_CWD_REASON);
+    expect(evasionReason(`git -C ${cwd} status`)).toContain(REDUNDANT_CWD_REASON);
+    expect(evasionReason(`git --git-dir=${cwd}/.git log`)).toContain(REDUNDANT_CWD_REASON);
+    expect(evasionReason(`git --work-tree=${cwd} status`)).toContain(REDUNDANT_CWD_REASON);
+    expect(evasionReason(`cd ${cwd} && git status`)).toContain(REDUNDANT_CWD_REASON);
+    expect(evasionReason(`GIT_DIR=${cwd}/.git git status`)).toContain(REDUNDANT_CWD_REASON);
+    expect(evasionReason(`npm --prefix ${cwd} run x`)).toContain(REDUNDANT_CWD_REASON);
+    expect(evasionReason(`somecmd --cwd ${cwd}`)).toContain(REDUNDANT_CWD_REASON);
+    expect(evasionReason(`cd "${cwd}" && git status`)).toContain(REDUNDANT_CWD_REASON);
+    expect(redundantCwdReason(`git -C ${cwd} status`)).toContain(REDUNDANT_CWD_REASON);
+  });
+
+  test("allows cross-repo routing", () => {
+    expect(evasionReason("git -C /tmp status")).toBeUndefined();
+    expect(evasionReason("cd /tmp && git status")).toBeUndefined();
+    expect(evasionReason("git --git-dir=/x/.git log")).toBeUndefined();
+    expect(redundantCwdReason("git -C /tmp status")).toBeUndefined();
+  });
+
+  test("mutating reason keeps priority over cwd reason", () => {
+    const reason = evasionReason("git -C /repo push");
+    expect(reason).toContain(GIT_MUTATING_REASON);
+    expect(reason).not.toContain(REDUNDANT_CWD_REASON);
   });
 });
