@@ -105,6 +105,7 @@ export const HELP_TEXT = `# install.ts — Install the oh-my-pi integration bund
 #   TARGET/.omp/agent/extensions/util/*.ts             shared helpers (worktree base, lint
 #                                                  feedback, plan frontmatter, giwt config)
 #   TARGET/.omp/agent/extensions/receipt/*.ts          receipt carriage + giwt ledger bridge
+#   TARGET/.omp/agent/hooks/pre/git-giwt-reroute.ts
 #   TARGET/.omp/agent/hooks/pre/lean-ctx-native-reroute.ts
 #   TARGET/.omp/agent/hooks/pre/harness-evasion-guard.ts
 #   TARGET/.omp/agent/rules/*.md                       universal project rules (agent-scoped)

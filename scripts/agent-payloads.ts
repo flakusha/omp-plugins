@@ -107,6 +107,7 @@ export const AGENT_PAYLOADS: readonly [string, string][] = [
   ["extensions/commands/find-work/fetch.ts", "extensions/commands/find-work/fetch.ts"],
   ["extensions/commands/find-work/prompts.ts", "extensions/commands/find-work/prompts.ts"],
   ["extensions/commands/find-work/handler.ts", "extensions/commands/find-work/handler.ts"],
+  ["hooks/pre/git-giwt-reroute.ts", "hooks/pre/git-giwt-reroute.ts"],
   ["hooks/pre/lean-ctx-native-reroute.ts", "hooks/pre/lean-ctx-native-reroute.ts"],
   ["hooks/pre/harness-evasion-guard.ts", "hooks/pre/harness-evasion-guard.ts"],
 ];
