@@ -14,6 +14,11 @@
 //     `git -c safe.directory='*' push …`, `git --git-dir=/x/.git stash`,
 //     `git --work-tree=/x push …` are blocked even though `git <subcmd>`
 //     adjacency is broken by the option.
+//   - COMMIT-IDENTITY OVERRIDES: `git commit --author=…`, leading
+//     `GIT_AUTHOR_*`/`GIT_COMMITTER_*` env assignments, and
+//     `git -c user.name|user.email` are blocked on all reaches (silent
+//     authorship rewrite); read-only identity inspection
+//     (`git log --author=…`, `git config --get user.name`) stays allowed.
 
 import { describe, expect, test } from "bun:test";
 import { tmpdir } from "node:os";
@@ -25,7 +30,9 @@ import {
   evasionReason,
   GIT_MUTATING_REASON,
   gitMutatingReason,
+  IDENTITY_OVERRIDE_REASON,
   INTERPRETER_INLINE_REASON,
+  identityOverrideReason,
   interpreterInlineReason,
   REDUNDANT_CWD_REASON,
   redundantCwdReason,
@@ -702,5 +709,104 @@ describe("redundantCwdReason", () => {
     const reason = evasionReason("git -C /repo push");
     expect(reason).toContain(GIT_MUTATING_REASON);
     expect(reason).not.toContain(REDUNDANT_CWD_REASON);
+  });
+});
+
+// === commit-identity override guard =======================================
+// `--author`, leading GIT_AUTHOR_*/GIT_COMMITTER_* env assignments, and
+// `git -c user.name|user.email` silently rewrite authorship; blocked on every
+// reach. Read-only identity inspection stays allowed.
+describe("identityOverrideReason", () => {
+  test("blocks `git commit --author=…` (silent authorship override)", () => {
+    expect(evasionReason('git commit --author="X <x@y>" -m m')).toContain(IDENTITY_OVERRIDE_REASON);
+    expect(evasionReason('git commit --author "X <x@y>" -m m')).toContain(IDENTITY_OVERRIDE_REASON);
+    expect(evasionReason("git commit -m m --author=X")).toContain(IDENTITY_OVERRIDE_REASON);
+    expect(identityOverrideReason('git commit --author="X <x@y>"')).toContain("--author");
+  });
+
+  test("blocks GIT_AUTHOR_*/GIT_COMMITTER_* env assignments", () => {
+    expect(evasionReason("GIT_AUTHOR_EMAIL=x git commit -m m")).toContain(IDENTITY_OVERRIDE_REASON);
+    expect(evasionReason("GIT_AUTHOR_NAME=x git commit -m m")).toContain(IDENTITY_OVERRIDE_REASON);
+    expect(evasionReason("GIT_COMMITTER_NAME=x git commit -m m")).toContain(
+      IDENTITY_OVERRIDE_REASON,
+    );
+    expect(evasionReason("GIT_COMMITTER_EMAIL=x git commit -m m")).toContain(
+      IDENTITY_OVERRIDE_REASON,
+    );
+    expect(evasionReason("GIT_AUTHOR_DATE=2005-04-07T22:13:13 git commit -m m")).toContain(
+      IDENTITY_OVERRIDE_REASON,
+    );
+    // `env` wrapper form.
+    expect(evasionReason("env GIT_AUTHOR_NAME=x git commit -m m")).toContain(
+      IDENTITY_OVERRIDE_REASON,
+    );
+    // The override itself is the violation, even without a commit reach.
+    expect(evasionReason("GIT_AUTHOR_NAME=x git status")).toContain(IDENTITY_OVERRIDE_REASON);
+    expect(identityOverrideReason("GIT_AUTHOR_EMAIL=x git commit -m m")).toContain(
+      "GIT_AUTHOR_EMAIL=",
+    );
+  });
+
+  test("blocks `git -c user.name|user.email` one-shot identity override", () => {
+    expect(evasionReason("git -c user.name=x commit -m m")).toContain(IDENTITY_OVERRIDE_REASON);
+    expect(evasionReason("git -c user.email=y@z commit -m m")).toContain(IDENTITY_OVERRIDE_REASON);
+    expect(evasionReason("git -cuser.name=x commit -m m")).toContain(IDENTITY_OVERRIDE_REASON);
+    expect(identityOverrideReason("git -c user.name=x commit")).toContain("-c user.name");
+  });
+
+  test("blocks identity overrides across chained/evasion forms", () => {
+    expect(evasionReason('cd /repo && git commit --author="X <x@y>" -m m')).toContain(
+      IDENTITY_OVERRIDE_REASON,
+    );
+    expect(evasionReason('set -e; git commit --author="X <x@y>" -m m')).toContain(
+      IDENTITY_OVERRIDE_REASON,
+    );
+    expect(evasionReason("cd /repo && GIT_AUTHOR_EMAIL=x git commit -m m")).toContain(
+      IDENTITY_OVERRIDE_REASON,
+    );
+    expect(evasionReason("cd /repo && git -c user.name=x commit -m m")).toContain(
+      IDENTITY_OVERRIDE_REASON,
+    );
+    expect(evasionReason('command git commit --author="X <x@y>" -m m')).toContain(
+      IDENTITY_OVERRIDE_REASON,
+    );
+    expect(evasionReason('builtin git commit --author="X <x@y>" -m m')).toContain(
+      IDENTITY_OVERRIDE_REASON,
+    );
+    expect(evasionReason('/usr/bin/git commit --author="X <x@y>" -m m')).toContain(
+      IDENTITY_OVERRIDE_REASON,
+    );
+    expect(evasionReason("bash -c \"git commit --author='X <x@y>' -m m\"")).toContain(
+      IDENTITY_OVERRIDE_REASON,
+    );
+    expect(evasionReason('bash -c "GIT_AUTHOR_EMAIL=x git commit -m m"')).toContain(
+      IDENTITY_OVERRIDE_REASON,
+    );
+    expect(evasionReason('bash -c "git -c user.name=x commit -m m"')).toContain(
+      IDENTITY_OVERRIDE_REASON,
+    );
+  });
+
+  test("allows legitimate commit and read-only identity inspection", () => {
+    expect(evasionReason('git commit -m "feat: x"')).toBeUndefined();
+    expect(evasionReason("git commit -m m")).toBeUndefined();
+    // `--amend` (chained) stays owned by the git-mutating guard, not identity.
+    expect(evasionReason("cd /repo && git commit --amend --no-edit")).toContain(
+      GIT_MUTATING_REASON,
+    );
+    expect(evasionReason("git config --get user.name")).toBeUndefined();
+    expect(evasionReason("git config --get user.email")).toBeUndefined();
+    expect(evasionReason("git log --format=%an -5")).toBeUndefined();
+    expect(evasionReason('git log --author="Someone" -5')).toBeUndefined();
+    expect(evasionReason("git show --format=%ae HEAD")).toBeUndefined();
+  });
+
+  test("does not false-positive on other env assignments, -c keys, or quoted text", () => {
+    expect(evasionReason("GIT_TRACE=1 git status")).toBeUndefined();
+    expect(evasionReason("FOO=bar git status")).toBeUndefined();
+    expect(evasionReason("git -c core.editor=true commit --allow-empty -m x")).toBeUndefined();
+    expect(evasionReason("git -c protocol.version=2 fetch origin")).toBeUndefined();
+    expect(evasionReason("git config user.name")).toBeUndefined();
+    expect(evasionReason("git commit -m 'mention GIT_AUTHOR_NAME=x in body'")).toBeUndefined();
   });
 });

@@ -43,6 +43,11 @@
 // Pathspec-scoped safe shapes (`git stash push -- <pathspec>`,
 // `--include-untracked`) stay allowed — they cannot sweep other agents'
 // in-flight work, mirroring the bashInterceptor rule.
+// Commit-identity overrides (`git commit --author`, `GIT_AUTHOR_*`/
+// `GIT_COMMITTER_*` env assignments, `git -c user.name|user.email`) are blocked
+// on every reach: silently rewriting authorship forges attribution. Read-only
+// identity inspection (`git log --author=…`, `git config --get user.name`)
+// stays allowed.
 
 import { homedir } from "node:os";
 import { isAbsolute, relative, resolve } from "node:path";
@@ -507,6 +512,107 @@ export function gitMutatingReason(cmd: string): string | undefined {
   for (const seg of segments) {
     const reason = gitMutatingForSegment(seg, true);
     if (reason) return reason;
+  }
+  return undefined;
+}
+
+// ---- commit-identity override guard ----------------------------------------
+//
+// Authorship is not a tool-level convenience: a silent `--author`/env/`-c`
+// override forges attribution (the loop-lore incident: 26 `dev` commits landed
+// as `gate <gate@example.com>`). The three shapes below rewrite the commit
+// identity for the invocation and are blocked on every evasion reach. Read-only
+// git (`git log --author=<x>` filters, `git config --get user.name`) stays
+// allowed.
+
+export const IDENTITY_OVERRIDE_REASON =
+  "git commit identity override (`--author`, `GIT_AUTHOR_*`/`GIT_COMMITTER_*` env, or " +
+  "`git -c user.name|user.email`) silently rewrites authorship/attribution. Identity overrides " +
+  "require the user's explicit consent — state the exact author/email and stop; do not silently " +
+  "rewrite authorship.";
+
+const IDENTITY_OVERRIDE_FIX =
+  "commit with the repo-configured identity; if a different author is genuinely required, ask the " +
+  "user (state the exact name/email) — do not silently rewrite authorship.";
+
+/** Env vars that set the commit author/committer for the invocation. */
+const IDENTITY_ENV_KEYS: Record<string, true> = {
+  GIT_AUTHOR_NAME: true,
+  GIT_AUTHOR_EMAIL: true,
+  GIT_AUTHOR_DATE: true,
+  GIT_COMMITTER_NAME: true,
+  GIT_COMMITTER_EMAIL: true,
+};
+/** Git config keys that rewrite the commit identity. */
+const IDENTITY_CONFIG_KEY_RE = /^user\.(?:name|email)=/;
+/** Leading wrappers skipped before an inline env assignment. */
+const IDENTITY_ENV_WRAPPER_RE = /^(?:sudo|env|nohup|command|builtin)$/;
+
+/** Shape 1: `git commit … --author[=| ]…` (option anywhere in the commit argv). */
+function commitAuthorOverride(tokens: string[]): string | undefined {
+  const gitIdx = tokens.findIndex((t) => t === "git" || t.endsWith("/git"));
+  if (gitIdx < 0) return undefined;
+  const rest = tokens.slice(gitIdx + 1);
+  const commitIdx = rest.indexOf("commit");
+  if (commitIdx < 0) return undefined;
+  return rest.slice(commitIdx + 1).find((t) => t === "--author" || t.startsWith("--author="));
+}
+
+/** Shape 2: leading `GIT_AUTHOR_*`/`GIT_COMMITTER_*` env assignment. */
+function identityEnvOverride(tokens: string[]): string | undefined {
+  for (const tok of tokens) {
+    if (IDENTITY_ENV_WRAPPER_RE.test(tok) || tok.startsWith("-")) continue;
+    const eq = tok.indexOf("=");
+    if (eq <= 0) return undefined; // first real command token — no assignment prefix
+    const key = tok.slice(0, eq);
+    if (IDENTITY_ENV_KEYS[key] === true) return key;
+  }
+  return undefined;
+}
+
+/** Shape 3: `git -c user.name=…` / `git -c user.email=…` one-shot identity override. */
+function identityConfigOverride(tokens: string[]): string | undefined {
+  const gitIdx = tokens.findIndex((t) => t === "git" || t.endsWith("/git"));
+  if (gitIdx < 0) return undefined;
+  const rest = tokens.slice(gitIdx + 1);
+  for (let i = 0; i < rest.length; i++) {
+    const tok = rest[i] ?? "";
+    if (tok === "-c") {
+      const next = rest[i + 1] ?? "";
+      if (IDENTITY_CONFIG_KEY_RE.test(next)) return `-c ${next.split("=")[0]}`;
+      continue;
+    }
+    if (tok.startsWith("-c") && IDENTITY_CONFIG_KEY_RE.test(tok.slice(2))) {
+      return `-c ${tok.slice(2).split("=")[0]}`;
+    }
+  }
+  return undefined;
+}
+
+/** First identity-override shape present in one segment, or undefined. */
+function identityOverrideForSegment(seg: string): { matched: string } | undefined {
+  const tokens = words(seg);
+  if (tokens.length === 0) return undefined;
+  const envKey = identityEnvOverride(tokens);
+  if (envKey) return { matched: `${envKey}=` };
+  const author = commitAuthorOverride(tokens);
+  if (author) return { matched: author };
+  const cfg = identityConfigOverride(tokens);
+  if (cfg) return { matched: cfg };
+  return undefined;
+}
+
+/**
+ * Block silent commit-identity overrides (`--author`, `GIT_AUTHOR_*`/
+ * `GIT_COMMITTER_*` env, `git -c user.name|user.email`) on every evasion reach.
+ */
+export function identityOverrideReason(cmd: string): string | undefined {
+  if (!cmd || cmd.startsWith("#")) return undefined;
+  for (const seg of splitCommandSegments(cmd)) {
+    const hit = identityOverrideForSegment(seg);
+    if (hit) {
+      return withEvidence(IDENTITY_OVERRIDE_REASON, hit.matched, seg, IDENTITY_OVERRIDE_FIX);
+    }
   }
   return undefined;
 }
@@ -1186,6 +1292,8 @@ export function evasionReason(cmd: string): string | undefined {
   if (!cmd || cmd.startsWith("#")) return undefined;
   const shellFlag = shellStringFlagReason(cmd);
   if (shellFlag) return shellFlag;
+  const identity = identityOverrideReason(cmd);
+  if (identity) return identity;
   const git = gitMutatingReason(cmd);
   if (git) return git;
   const write = bashWriteReason(cmd);
