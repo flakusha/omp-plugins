@@ -16,6 +16,21 @@
     "source": ".plan/tickets/BUG-check-runner-subprocesses-have-no-timeout-and-can-hang-the-g.md",
     "status": "done"
   },
+  "BUG-FIND-WORK-ASK-DIALOG-CAN-HANG-WHEN-THE-HOST-IGNORES-THE": {
+    "hash": "pending",
+    "extid": "BUG-FIND-WORK-ASK-DIALOG-CAN-HANG-WHEN-THE-HOST-IGNORES-THE",
+    "type": "BUG",
+    "title": "find-work ask dialog can hang when the host ignores the timeout option",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "tags": [
+      "find-work",
+      "ux"
+    ],
+    "source": ".plan/tickets/BUG-find-work-ask-dialog-can-hang-when-the-host-ignores-the.md",
+    "status": "done"
+  },
   "BUG-FIND-WORK-CLOSED-EPIC-RECONCILIATION-STUBS-LEAK-INTO-ROSTER": {
     "hash": "d0e8383",
     "extid": "BUG-FIND-WORK-CLOSED-EPIC-RECONCILIATION-STUBS-LEAK-INTO-ROSTER",
@@ -43,6 +58,63 @@
     "source": ".plan/tickets/BUG-find-work-status-done-re-misses-vocabulary-wontfix-and-postp.md",
     "status": "done",
     "git_issue": "f178ada"
+  },
+  "BUG-LEDGER-WATCHER-INCREMENTAL-READER-CAN-SKIP-A-RECORD-O": {
+    "hash": "pending",
+    "extid": "BUG-LEDGER-WATCHER-INCREMENTAL-READER-CAN-SKIP-A-RECORD-O",
+    "type": "BUG",
+    "title": "ledger-watcher incremental reader can skip a record on torn write",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "tags": [
+      "ledger",
+      "watcher"
+    ],
+    "source": ".plan/tickets/BUG-ledger-watcher-incremental-reader-can-skip-a-record-o.md",
+    "status": "done"
+  },
+  "BUG-RECEIPT-CARRY-READ-MODIFY-WRITE-RACES-UNDER-CONCURRENT-SE": {
+    "hash": "pending",
+    "extid": "BUG-RECEIPT-CARRY-READ-MODIFY-WRITE-RACES-UNDER-CONCURRENT-SE",
+    "type": "BUG",
+    "title": "receipt carry read-modify-write races under concurrent sessions",
+    "label": "bug",
+    "priority": "high",
+    "epic": "",
+    "tags": [
+      "receipt",
+      "concurrency"
+    ],
+    "source": ".plan/tickets/BUG-receipt-carry-read-modify-write-races-under-concurrent-se.md",
+    "status": "done"
+  },
+  "BUG-STALE-SESSION-ARTIFACTS-LINE-NEVER-CLEARS-WHEN-A-SESSIO": {
+    "hash": "pending",
+    "extid": "BUG-STALE-SESSION-ARTIFACTS-LINE-NEVER-CLEARS-WHEN-A-SESSIO",
+    "type": "BUG",
+    "title": "stale session_artifacts line never clears when a session writes nothing",
+    "label": "bug",
+    "priority": "low",
+    "epic": "",
+    "tags": [
+      "receipt"
+    ],
+    "source": ".plan/tickets/BUG-stale-session-artifacts-line-never-clears-when-a-sessio.md",
+    "status": "done"
+  },
+  "BUG-TASK-SHOWS-NO-FLAG-PREVIEW-GETARGUMENTCOMPLETIONS-NEVER-REGI": {
+    "hash": "6d3aff7",
+    "git_issue": "6d3aff7",
+    "extid": "BUG-TASK-SHOWS-NO-FLAG-PREVIEW-GETARGUMENTCOMPLETIONS-NEVER-REGI",
+    "type": "BUG",
+    "title": "/task shows no flag preview: getArgumentCompletions never registered",
+    "label": "bug",
+    "priority": "Medium",
+    "epic": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-task-shows-no-flag-preview-getargumentcompletions-never-regi.md",
+    "status": "done"
   },
   "FEAT-INTEGRATE-GIWT-CLI-INTO-OMP-PLUGIN-EXTENSION": {
     "hash": "50f4cac",
