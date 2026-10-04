@@ -61,20 +61,28 @@ const GIWT_EXEC_TIMEOUT_MS = 30_000;
  * Fail-open: returns null on any failure (exec throw, non-zero exit, empty
  * stdout, JSON parse error) and the caller falls back to local fs readers.
  */
-export async function giwtRosterOptions(
-  pi: ExtensionAPI,
-  _cwd: string | undefined,
-): Promise<WorkTicket[] | null> {
-  let stdout: string;
-  try {
-    const res = await pi.exec("giwt", ["task", "--roster"], { timeout: GIWT_EXEC_TIMEOUT_MS });
-    const exitCode = "exitCode" in res && typeof res.exitCode === "number" ? res.exitCode : 0;
-    if (exitCode !== 0) return null;
-    stdout = (res.stdout ?? "").trim();
-    if (!stdout) return null;
-  } catch {
-    return null; // giwt unavailable or errored
-  }
+/** Non-zero exit or blank stdout yields null so the caller falls back to local readers. */
+function rosterStdout(res: { exitCode?: unknown; stdout?: unknown }): string | null {
+  const exitCode = "exitCode" in res && typeof res.exitCode === "number" ? res.exitCode : 0;
+  if (exitCode !== 0) return null;
+  const stdout = typeof res.stdout === "string" ? res.stdout.trim() : "";
+  if (!stdout) return null;
+  return stdout;
+}
+
+/** One roster entry becomes a ticket; malformed entries yield null and are skipped. */
+function rosterTicket(entry: unknown): WorkTicket | null {
+  if (!entry || typeof entry !== "object") return null;
+  if (!("id" in entry) || !("title" in entry)) return null;
+  const { id, title } = entry;
+  if (typeof id !== "string" || typeof title !== "string") return null;
+  const rawSource = "source" in entry ? entry.source : undefined;
+  const source = typeof rawSource === "string" && rawSource ? rawSource : "plan";
+  return { id, title, source, kind: "task", priority: "P3", domain: source };
+}
+
+/** Parse roster stdout into tickets; null on JSON-shape failure, skipping malformed entries. */
+function parseRosterPayload(stdout: string): WorkTicket[] | null {
   let entries: unknown;
   try {
     entries = JSON.parse(stdout);
@@ -84,23 +92,25 @@ export async function giwtRosterOptions(
   if (!Array.isArray(entries)) return null;
   const tickets: WorkTicket[] = [];
   for (const entry of entries) {
-    if (!entry || typeof entry !== "object") continue;
-    if (!("id" in entry) || !("title" in entry)) continue;
-    const id = entry.id;
-    const title = entry.title;
-    if (typeof id !== "string" || typeof title !== "string") continue;
-    const rawSource = "source" in entry ? entry.source : undefined;
-    const source = typeof rawSource === "string" && rawSource ? rawSource : "plan";
-    tickets.push({
-      id,
-      title,
-      source,
-      kind: "task",
-      priority: "P3",
-      domain: source,
-    });
+    const ticket = rosterTicket(entry);
+    if (ticket !== null) tickets.push(ticket);
   }
   return tickets;
+}
+
+export async function giwtRosterOptions(
+  pi: ExtensionAPI,
+  _cwd: string | undefined,
+): Promise<WorkTicket[] | null> {
+  let stdout: string | null;
+  try {
+    const res = await pi.exec("giwt", ["task", "--roster"], { timeout: GIWT_EXEC_TIMEOUT_MS });
+    stdout = rosterStdout(res);
+  } catch {
+    return null; // giwt unavailable or errored
+  }
+  if (stdout === null) return null;
+  return parseRosterPayload(stdout);
 }
 
 /** Open-work roster for the pre-select dialog: giwt first, fs fallback.
