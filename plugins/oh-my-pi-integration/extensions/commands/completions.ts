@@ -20,10 +20,17 @@ export interface ArgumentCompletionItem {
   description?: string;
 }
 
-/** Adapt raw suggestion strings to argument-region autocomplete items. */
+/**
+ * Adapt raw suggestion strings to argument-region autocomplete items.
+ * `hints` optionally supplies the per-flag `--flag [description]` preview
+ * the user asked for: the TUI renders `label` with `description`, so each
+ * flag explains its expected input shape (csv? flat string? number? ...) —
+ * e.g. `--jobs [integer >= 0]` instead of a bare `--jobs`.
+ */
 export function argumentItems(
   argumentPrefix: string,
   suggestions: string[],
+  hints?: Record<string, string>,
 ): ArgumentCompletionItem[] {
   const endsWithSpace = /\s$/.test(argumentPrefix);
   const all = argumentPrefix.trim().split(/\s+/).filter(Boolean);
@@ -32,5 +39,6 @@ export function argumentItems(
   return suggestions.map((label) => ({
     value: head ? `${head} ${label} ` : `${label} `,
     label,
+    ...(hints?.[label] !== undefined ? { description: hints[label] } : {}),
   }));
 }

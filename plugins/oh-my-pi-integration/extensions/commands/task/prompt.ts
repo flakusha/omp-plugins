@@ -9,20 +9,21 @@ import type { ExtensionAskDialogQuestion } from "@oh-my-pi/pi-coding-agent";
 import type { WorkTicket } from "../find-work/types";
 import { isGateCsv, type ParsedTask, taskSlug } from "./parse";
 
+export { taskCompletionHints } from "./completions";
 export { isGateCsv, taskSlug } from "./parse";
 
 export const TASK_USAGE = `usage: /task <task text...> [flags]
-  -m, -d, --message, --directive <t>   explicit task text (conflicts positional)
-  -j, --jobs <n>            finalization jobs; 0 = do not finalize
+  -m, -d, --message, --directive <text>   explicit task text (conflicts positional)
+  -j, --jobs <n>=0            finalization jobs; 0 = do not finalize
   -a, --agents <n>          subagent budget: 0 none, -1 unbounded, N cap
   --good, --fast <n>        explicit good/fast subagent split (conflicts -a 0)
-  -g, --gates <all|csv|prose>  gates to ignore (default: related + no new lint/format debt)
+  -g, --gates <all|none|csv|prose>  gates to ignore (csv = skip list, prose = verbatim directive; default: related + no new lint/format debt)
   --strict                  run the full gate suite (conflicts -g)
   --shallow | --deep        research depth
   -s, --skills <min|max|reasonable>  docs/skills reading mode (default: none)
   -w, --worktree[=name]     open a new worktree first; bare form derives a slug
   --base <ref>, --tickets <csv>   worktree creation extras (imply -w)
-  --follow/--careful/--docs <t>   appended directive lines (repeatable)`;
+  --follow/--careful/--docs <text>   appended directive lines (repeatable)`;
 
 export interface TaskEnvInfo {
   root: string;
@@ -130,7 +131,7 @@ function worktreeLines(flags: ParsedTask): string[] {
 /** Build the turn prompt: generic guidance, user directive last. */
 export function buildTaskPrompt(flags: ParsedTask, directive: string, envLine?: string): string {
   const text = directive.trim();
-  const lines = ["# Task", "", text];
+  const lines = ["# Task"];
   if (envLine !== undefined && envLine.length > 0) lines.push("", envLine);
   lines.push("", "## Implementation");
   lines.push(...worktreeLines(flags));

@@ -11,7 +11,14 @@ export class TaskArgError extends Error {
   }
 }
 
-/** Flag tokens `/task` accepts. Static table per repo convention. */
+/**
+ * Flag tokens `/task` accepts. Static table per repo convention.
+ *
+ * `FLAG_HINTS` is the `--flag [description]` preview surface the TUI
+ * renders next to each flag: one line per token naming the expected input
+ * shape (flat string? integer? csv? enum?). Keep in sync with parse.ts —
+ * every FLAG_TOKENS key MUST have a hint entry.
+ */
 export const FLAG_TOKENS: Record<string, true> = {
   "-m": true,
   "-d": true,
@@ -37,6 +44,41 @@ export const FLAG_TOKENS: Record<string, true> = {
   "--follow": true,
   "--careful": true,
   "--docs": true,
+};
+
+/** Per-flag TUI preview: `--flag [expected input shape]`. Wired into
+ * `getArgumentCompletions` via `argumentItems(..., FLAG_HINTS)` and reused
+ * by TASK_USAGE so the two surfaces cannot drift.
+ *
+ * Shapes: `<text>` flat string (one token, space-joins when repeated),
+ * `<n>` integer, `<csv>` comma-separated list, `<enum>` fixed vocabulary
+ * (completed inline), `[=x]` optional value.
+ */
+export const FLAG_HINTS: Record<string, string> = {
+  "-m": "<text> explicit task text (conflicts with positional)",
+  "-d": "<text> explicit task text (conflicts with positional)",
+  "--message": "<text> explicit task text (conflicts with positional)",
+  "--directive": "<text> explicit task text (conflicts with positional)",
+  "-j": "<n>=0 finalization jobs; 0 = do not finalize",
+  "--jobs": "<n>=0 finalization jobs; 0 = do not finalize",
+  "-a": "<n> subagent budget: 0 none, -1 unbounded, N cap",
+  "--agents": "<n> subagent budget: 0 none, -1 unbounded, N cap",
+  "--good": "<n> good-subagent count (complex work; conflicts -a 0)",
+  "--fast": "<n> fast-subagent count (mechanical work; conflicts -a 0)",
+  "-g": "<all|none|csv|prose> gates to ignore (csv = skip list, prose = verbatim directive)",
+  "--gates": "<all|none|csv|prose> gates to ignore (csv = skip list, prose = verbatim directive)",
+  "--strict": "[flag] run the full gate suite (conflicts -g)",
+  "--shallow": "[flag] research depth: jump straight in",
+  "--deep": "[flag] research depth: study repo state first",
+  "-s": "<min|max|reasonable> skills/docs reading mode",
+  "--skills": "<min|max|reasonable> skills/docs reading mode",
+  "-w": "[=name] open a new worktree first; bare derives a slug",
+  "--worktree": "[=name] open a new worktree first; bare derives a slug",
+  "--base": "<ref> worktree base ref (implies -w)",
+  "--tickets": "<csv> ticket ids to attach (implies -w)",
+  "--follow": "<text> appended 'follow patterns' line (repeatable)",
+  "--careful": "<text> appended 'be careful about' line (repeatable)",
+  "--docs": "<text> appended 'check repo docs' line (repeatable)",
 };
 
 export function parseCount(token: string, value: string | undefined, min: number): number {

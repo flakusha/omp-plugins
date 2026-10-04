@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext } from "@oh-my-pi/pi-coding-agent";
 import { buildTaskPrompt, registerTask, TASK_USAGE } from "../commands/task";
+import { FLAG_HINTS } from "../commands/task/flags";
 import { isGateCsv, parseTaskArgs, TaskArgError, taskSlug } from "../commands/task/parse";
 
 type CommandHandler = (args: string, ctx: ExtensionCommandContext) => Promise<void>;
@@ -24,7 +25,9 @@ class FakePi {
     string,
     {
       description?: string;
-      getArgumentCompletions?: (arg: string) => Array<{ value: string; label: string }>;
+      getArgumentCompletions?: (
+        arg: string,
+      ) => Array<{ value: string; label: string; description?: string }>;
       handler: CommandHandler;
     }
   >();
@@ -370,7 +373,9 @@ describe("/task pre-select dialog", () => {
 });
 
 describe("/task argument completions", () => {
-  function taskCompletionsFn(): (arg: string) => Array<{ value: string; label: string }> {
+  function taskCompletionsFn(): (
+    arg: string,
+  ) => Array<{ value: string; label: string; description?: string }> {
     const pi = new FakePi();
     registerTask(pi as unknown as ExtensionAPI);
     const completions = pi.commands.get("task")?.getArgumentCompletions;
@@ -433,12 +438,34 @@ describe("/task argument completions", () => {
 
   it("adapts items to the TUI contract: value replaces the argument region", () => {
     const items = taskCompletionsFn()("--go");
-    expect(items).toEqual([{ value: "--good ", label: "--good" }]);
+    expect(items).toEqual([
+      {
+        value: "--good ",
+        label: "--good",
+        description: "<n> good-subagent count (complex work; conflicts -a 0)",
+      },
+    ]);
     const afterFlag = taskCompletionsFn()("-w feat-x --s");
     expect(afterFlag.map((i) => i.value)).toEqual([
       "-w feat-x --strict ",
       "-w feat-x --shallow ",
       "-w feat-x --skills ",
     ]);
+  });
+
+  it("previews the input shape per flag (FLAG_HINTS coverage)", () => {
+    const fn = taskCompletionsFn();
+    // Every suggested flag carries its `--flag [input shape]` description.
+    for (const item of fn("")) {
+      expect(item.description).toBeDefined();
+    }
+    const byLabel = new Map(fn("").map((i) => [i.label, i.description]));
+    expect(byLabel.get("-j")).toContain("<n>");
+    expect(byLabel.get("--tickets")).toContain("<csv>");
+    expect(byLabel.get("--skills")).toContain("<min|max|reasonable>");
+    expect(byLabel.get("--strict")).toContain("[flag]");
+    expect(byLabel.get("-w")).toContain("[=name]");
+    // FLAG_HINTS covers the whole FLAG_TOKENS vocabulary (no bare flags).
+    expect(fn("").length).toBe(Object.keys(FLAG_HINTS).length);
   });
 });

@@ -22,7 +22,7 @@ import { detectFinalizeEnv } from "./finalize";
 import { ASK_DIALOG_TIMEOUT_MS } from "./find-work/keywords";
 import { planTickets, receiptTickets } from "./find-work/roster-receipt-plan";
 import type { WorkTicket } from "./find-work/types";
-import { taskCompletions } from "./task/completions";
+import { taskCompletionHints, taskCompletions } from "./task/completions";
 import { type ParsedTask, parseTaskArgs, TaskArgError } from "./task/parse";
 import {
   buildSelectionDirective,
@@ -33,6 +33,7 @@ import {
   taskLabelIndex,
 } from "./task/prompt";
 
+export { taskCompletionHints } from "./task/completions";
 export type { ParsedTask, SkillsMode, TaskDepth } from "./task/parse";
 export { isGateCsv, parseTaskArgs, TaskArgError, taskSlug } from "./task/parse";
 export {
@@ -194,7 +195,7 @@ export function registerTask(pi: ExtensionAPI): void {
     description:
       "Dispatch an implementation task: pre-selects work items find-work style, flags shape guidance, task text is authoritative",
     getArgumentCompletions: (argumentPrefix: string) =>
-      argumentItems(argumentPrefix, taskCompletions(argumentPrefix)),
+      argumentItems(argumentPrefix, taskCompletions(argumentPrefix), taskCompletionHints()),
     handler: async (args, ctx) => {
       const commandCtx = ctx as AskCapableContext;
       const argv = args.trim().split(/\s+/).filter(Boolean);

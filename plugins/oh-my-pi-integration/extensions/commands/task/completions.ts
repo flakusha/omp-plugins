@@ -13,7 +13,7 @@
  * vocabulary.
  */
 
-import { FLAG_TOKENS } from "./flags";
+import { FLAG_HINTS, FLAG_TOKENS } from "./flags";
 import { parseTaskArgs, TaskArgError } from "./parse";
 
 /** Flags that never consume the next token (boolean, or optional-value). */
@@ -72,4 +72,9 @@ export function taskCompletions(argPrefix: string): string[] {
     throw e;
   }
   return Object.keys(FLAG_TOKENS).filter((f) => f.startsWith(partial));
+}
+
+/** Flag tokens with their `--flag [input shape]` TUI preview. Pure. */
+export function taskCompletionHints(): Record<string, string> {
+  return { ...FLAG_HINTS };
 }
