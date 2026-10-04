@@ -20,6 +20,7 @@ import {
   STATUS_LINE_RE,
   VERIFIED_AT_RE,
 } from "./keywords";
+import { buildTierPriorityMap } from "./priority-tiers";
 import type { TicketKind, WorkTicket } from "./types";
 
 /** Value of the entry's first `key =` line inside the ledger, unquoted. */
@@ -81,6 +82,7 @@ function planFileTicket(
   file: string,
   dir: string,
   kind: TicketKind,
+  tierPriority: Record<string, string>,
 ): WorkTicket | null {
   const path = join(abs, file);
   let text: string;
@@ -124,7 +126,8 @@ function planFileTicket(
     source: ".plan",
     // Dir default applies only when labels/title yield no stronger kind.
     kind: fromMeta === "task" ? kind : fromMeta,
-    priority: classifyPriority(labels),
+    // Priority chain: explicit label > backlog tier placement > default.
+    priority: classifyPriority(labels, tierPriority[id] ?? DEFAULT_PRIORITY),
     domain: domainOf(labels, dir),
     tags: labels,
     epic: epic || undefined,
@@ -134,6 +137,10 @@ function planFileTicket(
 /** `.plan/{tickets,epics,backlog}/*.md` — heading title, done-status skip. */
 export function planTickets(root: string): WorkTicket[] {
   const tickets: WorkTicket[] = [];
+  // Backlog tier placement (loop-lore's P0–P6+ ladder) is the priority
+  // source of record when a ticket carries no explicit label. Built once;
+  // a missing/unreadable backlog dir degrades to labels-then-default.
+  const tierPriority = buildTierPriorityMap(resolvePlanDir(root, "backlog"));
   for (const { dir, kind } of PLAN_DIRS) {
     const abs = resolvePlanDir(root, dir);
     let files: string[];
@@ -145,7 +152,7 @@ export function planTickets(root: string): WorkTicket[] {
     files.sort(); // deterministic order — readdirSync returns fs-hash order
     for (const file of files) {
       if (!file.endsWith(".md")) continue;
-      const ticket = planFileTicket(abs, file, dir, kind);
+      const ticket = planFileTicket(abs, file, dir, kind, tierPriority);
       if (ticket) tickets.push(ticket);
     }
   }

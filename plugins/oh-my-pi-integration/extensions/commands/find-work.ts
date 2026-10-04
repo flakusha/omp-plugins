@@ -114,6 +114,12 @@ export {
   parsePatchCounts,
   parseShortstat,
 } from "./find-work/patch-review";
+// Backlog tier placement → priority map (loop-lore P0–P6+ ladder).
+export {
+  buildTierPriorityMap,
+  TIER_HEADING_RE,
+  TIER_TICKET_REF_RE,
+} from "./find-work/priority-tiers";
 // Directive filtering + turn prompts.
 export {
   buildChatPrompt,

@@ -18,7 +18,7 @@ export interface WorkTicket {
   /** Source key: `github`, `git-issue`, `.plan`, `receipt`. */
   source: string;
   kind: TicketKind;
-  /** `P0`..`P3`; unknown severity defaults to P3. */
+  /** `P0`..`P6`; labels > backlog tier placement > P3 default. */
   priority: string;
   /** Grouping key for batches and ask questions (label, else source). */
   domain: string;

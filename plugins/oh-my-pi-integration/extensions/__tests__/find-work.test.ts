@@ -15,6 +15,7 @@ import {
   buildLabelIndex,
   buildOrchestratePrompt,
   buildSelectedPrompt,
+  buildTierPriorityMap,
   classifyKind,
   classifyPriority,
   type DoctorCheck,
@@ -335,6 +336,13 @@ describe("classification", () => {
     expect(classifyPriority(["low"])).toBe("P3");
     expect(classifyPriority(["runtime"])).toBe("P3");
     expect(classifyPriority([])).toBe("P3");
+    // Full P0–P6 ladder (loop-lore tier scheme) expressible via labels.
+    expect(classifyPriority(["p4"])).toBe("P4");
+    expect(classifyPriority(["P5"])).toBe("P5");
+    expect(classifyPriority(["priority: P6"])).toBe("P6");
+    // Explicit caller fallback beats the P3 default (tier placement).
+    expect(classifyPriority([], "P6")).toBe("P6");
+    expect(classifyPriority(["low"], "P6")).toBe("P3");
   });
 
   test("domain: first non-kind/priority label, else source fallback", () => {
@@ -2805,5 +2813,79 @@ describe("fetchTickets parallelism + tool-cluster budget", () => {
     } finally {
       process.env.PATH = saved;
     }
+  });
+});
+
+describe("buildTierPriorityMap (backlog tier placement → priority)", () => {
+  // Resource contract (parallel-safe): each test owns a private tempDir()
+  // fixture removed by the shared afterEach; no fixed paths, no shared
+  // state, no ordering dependence.
+
+  function writeTier(dir: string, name: string, body: string): void {
+    writeFileSync(join(dir, ".plan", "backlog", name), body);
+  }
+
+  function ticket(dir: string, name: string, body = "# T\n"): void {
+    mkdirSync(join(dir, ".plan", "tickets"), { recursive: true });
+    writeFileSync(join(dir, ".plan", "tickets", name), body);
+  }
+
+  test("headings scope tier; sub-tiers and P1.5 round to the integer part", () => {
+    const dir = tempDir("fw-tier-sub-");
+    mkdirSync(join(dir, ".plan", "backlog"), { recursive: true });
+    writeTier(
+      dir,
+      "priority-p0-p2.md",
+      [
+        "## P0 — Critical Path",
+        "`TASK-zero-a.md` — blocker",
+        "",
+        "## P1.5 — Accessibility",
+        "`TASK-one-b.md`",
+        "",
+        "### P2-A details — VN mode",
+        "`TASK-two-c.md`",
+      ].join("\n"),
+    );
+    const map = buildTierPriorityMap(join(dir, ".plan", "backlog"));
+    expect(map).toEqual({ "TASK-zero-a": "P0", "TASK-one-b": "P1", "TASK-two-c": "P2" });
+  });
+
+  test("first tier-file mention wins over a later cross-reference", () => {
+    const dir = tempDir("fw-tier-first-");
+    mkdirSync(join(dir, ".plan", "backlog"), { recursive: true });
+    writeTier(dir, "priority-p0-p2.md", "## P0 — Critical\n`TASK-promoted.md`");
+    writeTier(
+      dir,
+      "priority-p3-p5.md",
+      "#### P0-P2 visibility\n`TASK-promoted.md`\n## P3 — Core\n`TASK-plain.md`",
+    );
+    const map = buildTierPriorityMap(join(dir, ".plan", "backlog"));
+    expect(map["TASK-promoted"]).toBe("P0");
+    expect(map["TASK-plain"]).toBe("P3");
+  });
+
+  test("missing or empty backlog dir yields an empty map (never throws)", () => {
+    expect(buildTierPriorityMap(tempDir("fw-tier-none-"))).toEqual({});
+    const dir = tempDir("fw-tier-empty-");
+    mkdirSync(join(dir, ".plan", "backlog"), { recursive: true });
+    // priority.md (the index) is deliberately not a tier file.
+    writeFileSync(join(dir, ".plan", "backlog", "priority.md"), "## P0 — prose only");
+    expect(buildTierPriorityMap(join(dir, ".plan", "backlog"))).toEqual({});
+  });
+
+  test("planTickets priority chain: label > tier placement > default", () => {
+    const dir = tempDir("fw-tier-chain-");
+    mkdirSync(join(dir, ".plan", "backlog"), { recursive: true });
+    writeTier(dir, "priority-p0-p2.md", "## P0 — Critical\n`TASK-in-tier.md`\n`TASK-labeled.md`");
+    // Labeled ticket also sits in a tier: the explicit label wins.
+    ticket(dir, "TASK-labeled.md", "# L\n**Tags:** p5\n");
+    ticket(dir, "TASK-in-tier.md");
+    ticket(dir, "TASK-nowhere.md");
+    const byId: Record<string, WorkTicket | undefined> = {};
+    for (const t of planTickets(dir)) byId[t.id] = t;
+    expect(byId["TASK-labeled"]?.priority).toBe("P5");
+    expect(byId["TASK-in-tier"]?.priority).toBe("P0");
+    expect(byId["TASK-nowhere"]?.priority).toBe("P3");
   });
 });

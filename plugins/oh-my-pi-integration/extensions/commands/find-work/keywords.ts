@@ -68,8 +68,8 @@ export const LABEL_KINDS: Record<string, TicketKind> = {
   feat: "feature",
   epic: "epic",
 };
-export const LABEL_PRIORITY_RE = /^p([0-3])$/i;
-export const LABEL_PRIORITY_PREFIX_RE = /^priority[:\s-]*p([0-3])$/i;
+export const LABEL_PRIORITY_RE = /^p([0-6])$/i;
+export const LABEL_PRIORITY_PREFIX_RE = /^priority[:\s-]*p([0-6])$/i;
 /** Severity-word ladder applied when no explicit P-label exists. */
 export const SEVERITY_PRIORITIES: Record<string, string> = {
   critical: "P0",

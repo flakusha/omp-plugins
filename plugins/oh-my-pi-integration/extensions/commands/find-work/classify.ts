@@ -36,14 +36,14 @@ export function classifyKind(labels: string[], title: string): TicketKind {
 }
 
 /** Priority from P-labels, `priority: PN` labels, then severity words. */
-export function classifyPriority(labels: string[]): string {
+export function classifyPriority(labels: string[], fallback: string = DEFAULT_PRIORITY): string {
   for (const label of labels) {
     const direct = LABEL_PRIORITY_RE.exec(label) ?? LABEL_PRIORITY_PREFIX_RE.exec(label);
     if (direct?.[1] !== undefined) return `P${direct[1]}`;
     const severity = SEVERITY_PRIORITIES[label.toLowerCase()];
     if (severity) return severity;
   }
-  return DEFAULT_PRIORITY;
+  return fallback;
 }
 
 /** First label that is neither a kind nor a priority/severity marker. */
