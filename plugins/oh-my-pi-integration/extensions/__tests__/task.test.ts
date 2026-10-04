@@ -334,6 +334,27 @@ describe("/task argument completions", () => {
     expect(taskCompletionsFn()("-g n").map((i) => i.label)).toEqual(["none"]);
   });
 
+  it("completes enumerable values in --flag=value inline form", () => {
+    expect(taskCompletionsFn()("--skills=").map((i) => i.label)).toEqual([
+      "--skills=min",
+      "--skills=max",
+      "--skills=reasonable",
+    ]);
+    expect(taskCompletionsFn()("--skills=m").map((i) => i.label)).toEqual([
+      "--skills=min",
+      "--skills=max",
+    ]);
+    expect(taskCompletionsFn()("--gates=n").map((i) => i.label)).toEqual(["--gates=none"]);
+    // A space after `--flag=` completes the token: the parser rejects a
+    // split value there, so nothing sensible is suggestible.
+    expect(taskCompletionsFn()("--skills= ")).toEqual([]);
+  });
+
+  it("stays silent in non-enumerable --flag=value inline form", () => {
+    expect(taskCompletionsFn()("--jobs=3")).toEqual([]);
+    expect(taskCompletionsFn()("--base=ma")).toEqual([]);
+  });
+
   it("stays silent in free-text, numeric, and terminated regions", () => {
     expect(taskCompletionsFn()("-j ")).toEqual([]);
     expect(taskCompletionsFn()("--base ")).toEqual([]);

@@ -37,6 +37,19 @@ function pendingValueSuggestions(last: string, partial: string): string[] | unde
   return (VALUE_VOCABS[last] ?? []).filter((v) => v.startsWith(partial));
 }
 
+/** Suggestions for the `--flag=value` inline form: the enumerable value
+ * vocab re-prefixed with `flag=`. Non-enumerable or unknown flags yield
+ * [] (a value region stays silent); undefined = no `=` in the token. */
+function inlineValueSuggestions(candidate: string): string[] | undefined {
+  const eq = candidate.indexOf("=");
+  if (eq <= 0) return undefined;
+  const vocab = VALUE_VOCABS[candidate.slice(0, eq)] ?? [];
+  const valuePartial = candidate.slice(eq + 1);
+  return vocab
+    .filter((v) => v.startsWith(valuePartial))
+    .map((v) => `${candidate.slice(0, eq)}=${v}`);
+}
+
 /** Tab completion for `/task …`. */
 export function taskCompletions(argPrefix: string): string[] {
   const endsWithSpace = /\s$/.test(argPrefix);
@@ -45,6 +58,8 @@ export function taskCompletions(argPrefix: string): string[] {
     endsWithSpace || all.length === 0 ? "" : (all[all.length - 1] ?? "").toLowerCase();
   const complete = endsWithSpace ? all : all.slice(0, -1);
   if (complete.includes("--")) return [];
+  const inline = inlineValueSuggestions(partial);
+  if (inline !== undefined && !endsWithSpace) return inline;
   const last = complete[complete.length - 1];
   if (last !== undefined) {
     const pending = pendingValueSuggestions(last, partial);
