@@ -478,6 +478,22 @@ describe("renderers", () => {
     const long = labeled({ title: "x".repeat(100) });
     expect(renderList([long], false).split("\n")[1]).toContain(`${"x".repeat(79)}…`);
   });
+
+  test("upstream tickets render the (upstream: <ref>) marker; local rows stay bare", () => {
+    const local = labeled({ id: "L-1" }, "1");
+    const blocked = labeled({ id: "U-1", upstream: "owner/repo#123" }, "2");
+    const list = renderList([local, blocked], false);
+    expect(list).not.toMatch(/^1\. L-1 .*upstream:/m);
+    expect(list).toContain("2. U-1 — fix the hook (github, bug, P1) (upstream: owner/repo#123)");
+    const table = renderTable([blocked], false);
+    expect(table).toContain("fix the hook (upstream: owner/repo#123)");
+    const questions = buildAskQuestions([local, blocked]);
+    const descs = questions.flatMap((q) => q.options.map((o) => o.description));
+    expect(descs.some((d) => d?.includes("(upstream: owner/repo#123)"))).toBe(true);
+    expect(
+      descs.every((d) => d?.includes("upstream:") === (d?.includes("owner/repo#123") ?? false)),
+    ).toBe(true);
+  });
 });
 
 describe("ask structures", () => {
@@ -803,6 +819,33 @@ describe("planTickets", () => {
 
     const ids = planTickets(dir).map((t) => t.id);
     expect(ids.sort()).toEqual(["S-2", "S-3", "S-5"]);
+  });
+
+  test("**Upstream:** header populates the field; body prose and deep lines do not", () => {
+    const dir = tempDir("fw-plan-upstream-");
+    mkdirSync(join(dir, ".plan", "tickets"), { recursive: true });
+    writeFileSync(
+      join(dir, ".plan", "tickets", "U-1.md"),
+      "# Upstream bound\n**Status:** Blocked\n**Upstream:** owner/repo#123\n",
+    );
+    writeFileSync(join(dir, ".plan", "tickets", "U-2.md"), "# Local work\n**Status:** open\n");
+    // Body prose mentioning "upstream:" must not pollute the field.
+    writeFileSync(
+      join(dir, ".plan", "tickets", "U-3.md"),
+      "# Prose only\n**Status:** open\n\nDiscuss upstream: owner/repo#9 later.\n",
+    );
+    // Header line beyond the 30-line bound must not count.
+    writeFileSync(
+      join(dir, ".plan", "tickets", "U-4.md"),
+      `# Deep marker\n**Status:** open\n${"filler\n".repeat(30)}**Upstream:** owner/repo#9\n`,
+    );
+    const byId: Record<string, WorkTicket | undefined> = {};
+    for (const t of planTickets(dir)) byId[t.id] = t;
+    expect(byId["U-1"]?.upstream).toBe("owner/repo#123");
+    expect(byId["U-1"]).toMatchObject({ title: "Upstream bound" });
+    expect(byId["U-2"]?.upstream).toBeUndefined();
+    expect(byId["U-3"]?.upstream).toBeUndefined();
+    expect(byId["U-4"]?.upstream).toBeUndefined();
   });
 });
 

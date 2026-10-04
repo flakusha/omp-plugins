@@ -60,7 +60,8 @@ function clip(text: string, max: number): string {
 function itemLine(item: LabeledTicket): string {
   const t = item.ticket;
   const via = t.matchedVia ? `, match: ${t.matchedVia}` : "";
-  return `${item.label}. ${t.id} — ${clip(t.title, MAX_TITLE)} (${t.source}, ${t.kind}, ${t.priority}${via})`;
+  const upstream = t.upstream ? ` (upstream: ${t.upstream})` : "";
+  return `${item.label}. ${t.id} — ${clip(t.title, MAX_TITLE)} (${t.source}, ${t.kind}, ${t.priority}${via})${upstream}`;
 }
 
 /** Flat numbered list; `batches` inserts a header per domain. */
@@ -85,11 +86,12 @@ export function renderTable(labeled: LabeledTicket[], batches: boolean): string 
     : ["label", "id", "title", "source", "kind", "prio"];
   const lines = [`| ${header.join(" | ")} |`, `|${header.map(() => "---").join("|")}|`];
   for (const { ticket, label } of labeled) {
+    const upstream = ticket.upstream ? ` (upstream: ${ticket.upstream})` : "";
     const cells = [
       ...(batches ? [ticket.domain] : []),
       label,
       ticket.id,
-      clip(ticket.title, TABLE_TITLE),
+      `${clip(ticket.title, TABLE_TITLE)}${upstream}`,
       ticket.source,
       ticket.kind,
       ticket.priority,
@@ -127,7 +129,7 @@ export function buildAskQuestions(
         multi: true,
         options: items.slice(i, i + size).map((item) => ({
           label: askOptionLabel(item),
-          description: `${item.ticket.kind}, ${item.ticket.priority} (${item.ticket.source})`,
+          description: `${item.ticket.kind}, ${item.ticket.priority} (${item.ticket.source})${item.ticket.upstream ? ` (upstream: ${item.ticket.upstream})` : ""}`,
         })),
       });
     }

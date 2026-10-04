@@ -26,6 +26,7 @@ export function buildTicketExec(parsed: ParsedTicket): string[] {
   if (parsed.priority) argv.push("--priority", parsed.priority);
   if (parsed.epic) argv.push("--epic", parsed.epic);
   if (parsed.effort) argv.push("--effort", parsed.effort);
+  if (parsed.upstream) argv.push("--upstream", parsed.upstream);
   return argv;
 }
 

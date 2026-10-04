@@ -32,6 +32,8 @@ export interface ParsedTicket {
   priority?: string;
   epic?: string;
   effort?: string;
+  /** Free-text external-dependency ref (`--upstream owner/repo#123`) — absent = locally actionable. */
+  upstream?: string;
   error?: string;
 }
 
@@ -42,10 +44,11 @@ interface FlagResult {
   priority?: string;
   epic?: string;
   effort?: string;
+  upstream?: string;
   error?: string;
 }
 
-const FLAGS_WITH_VALUE = ["--label", "--priority", "--epic", "--effort"] as const;
+const FLAGS_WITH_VALUE = ["--label", "--priority", "--epic", "--effort", "--upstream"] as const;
 type FlagWithValue = (typeof FLAGS_WITH_VALUE)[number];
 
 function isFlagWithValue(token: string): token is FlagWithValue {
@@ -60,12 +63,13 @@ function isPriority(value: string): boolean {
   return (TICKET_PRIORITIES as readonly string[]).includes(value);
 }
 
-/** Apply one flag-with-value (`--label`/`--priority`/`--epic`/`--effort`) to `state`. */
+/** Apply one flag-with-value (`--label`/`--priority`/`--epic`/`--effort`/`--upstream`) to `state`. */
 function applyFlagWithValue(token: string, value: string, state: FlagAccum): void {
   if (token === "--label") state.labels.push(value);
   else if (token === "--priority") state.priority = value;
   else if (token === "--epic") state.epic = value;
   else if (token === "--effort") state.effort = value;
+  else if (token === "--upstream") state.upstream = value;
 }
 
 interface FlagAccum {
@@ -73,11 +77,18 @@ interface FlagAccum {
   priority: string | undefined;
   epic: string | undefined;
   effort: string | undefined;
+  upstream: string | undefined;
 }
 
 /** Pure parser for positional title/body + flag pairs. */
 function parseFlags(args: string[]): FlagResult {
-  const accum: FlagAccum = { labels: [], priority: undefined, epic: undefined, effort: undefined };
+  const accum: FlagAccum = {
+    labels: [],
+    priority: undefined,
+    epic: undefined,
+    effort: undefined,
+    upstream: undefined,
+  };
   let title: string | null = null;
   let titleSeen = false;
   const bodyParts: string[] = [];
@@ -115,6 +126,7 @@ function parseFlags(args: string[]): FlagResult {
     priority: accum.priority,
     epic: accum.epic,
     effort: accum.effort,
+    upstream: accum.upstream,
   };
 }
 
@@ -137,6 +149,7 @@ export function parseTicketArgs(argv: string[]): ParsedTicket {
       priority: parsed.priority,
       epic: parsed.epic,
       effort: parsed.effort,
+      upstream: parsed.upstream,
     };
   }
   const candidate = (argv[0] ?? "").toUpperCase();
@@ -158,5 +171,6 @@ export function parseTicketArgs(argv: string[]): ParsedTicket {
     priority: parsed.priority,
     epic: parsed.epic,
     effort: parsed.effort,
+    upstream: parsed.upstream,
   };
 }

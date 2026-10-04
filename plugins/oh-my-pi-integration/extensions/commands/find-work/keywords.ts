@@ -102,6 +102,8 @@ export const KEY_VALUE_RE = /^\s*([A-Za-z][\w-]*)\s*=\s*(.+)$/;
 export const VERIFIED_AT_RE = /^\s*"?verified-at"?\s*[:=]\s*"?([^\s"',}]+)"?\s*,?\s*[}\]]?\s*$/i;
 /** `**Epic:** <binding>` header — the .plan format's ticket→epic link. */
 export const PLAN_EPIC_HEADER_RE = /^\s*(?:[-*>\s]*)?\*\*Epic:\*\*\s*(.+?)\s*$/i;
+/** `**Upstream:** <ref>` header — external-dependency ref (free text, e.g. `owner/repo#123`). Same 30-line header-region bound as the Epic binding. */
+export const UPSTREAM_HEADER_RE = /^\s*(?:[-*>\s]*)?\*\*Upstream:\*\*\s*(.+?)\s*$/i;
 /** `-s` / `--search` — fuzzy search request (tags, candidates, connections). */
 export const SEARCH_FLAG_RE = /^--?s(?:earch)?$/;
 /** `-m` / `-d` / `--directive` — user directive with approach recommendation. */

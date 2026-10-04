@@ -107,6 +107,18 @@ function capRoster(filtered: WorkTicket[], ctx: AskCapableContext, max: number):
   return filtered.slice(0, max);
 }
 
+/**
+ * Stable-partition upstream-blocked tickets (`**Upstream:**` ref) AFTER all
+ * locally-actionable tickets. Relative order is preserved in both halves;
+ * the tickets keep their computed priority — demote affects position only,
+ * so external dependencies never outrank local work but stay visible.
+ */
+export function demoteUpstream(tickets: WorkTicket[]): WorkTicket[] {
+  const local = tickets.filter((t) => t.upstream === undefined);
+  if (local.length === tickets.length) return tickets;
+  return [...local, ...tickets.filter((t) => t.upstream !== undefined)];
+}
+
 function relaxForAsk(
   tickets: WorkTicket[],
   parsed: FindWorkArgs,
@@ -152,6 +164,7 @@ export async function presentFindWork(
 ): Promise<void> {
   const sources = detectWorkSources(root);
   let filtered = relaxForAsk(tickets, parsed, filterTickets(tickets, parsed), ctx);
+  filtered = demoteUpstream(filtered);
   filtered = capRoster(filtered, ctx, parsed.max ?? MAX_TICKETS);
   const combined = mergeSearchHits(filtered, tickets, root, parsed.search);
   if (combined.length === 0) {

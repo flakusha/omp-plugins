@@ -27,6 +27,8 @@ export interface WorkTicket {
   tags?: string[];
   /** `.plan` `**Epic:**` binding — `-s` connected-item search input. */
   epic?: string;
+  /** `.plan` `**Upstream:**` ref — external dependency; demoted below local work but kept visible. */
+  upstream?: string;
   /** Search-match provenance annotation (`tag:perf`, `fuzzy`, `epic:EPIC-4`). */
   matchedVia?: string;
 }

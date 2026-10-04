@@ -175,6 +175,8 @@ describe("parseTicketArgs", () => {
       "ui",
       "--priority",
       "high",
+      "--upstream",
+      "owner/repo#123",
     ]);
     expect(parsed.mode).toBe("loose");
     expect(parsed.type).toBeNull();
@@ -182,6 +184,7 @@ describe("parseTicketArgs", () => {
     expect(parsed.body).toBe("more detail");
     expect(parsed.labels).toEqual(["ui"]);
     expect(parsed.priority).toBe("high");
+    expect(parsed.upstream).toBe("owner/repo#123");
   });
 
   test("loose flag without a value errors", () => {
@@ -215,6 +218,8 @@ describe("parseTicketArgs", () => {
       "EPIC-1",
       "--effort",
       "M",
+      "--upstream",
+      "owner/repo#123",
     ]);
     expect(parsed.mode).toBe("strict");
     expect(parsed.type).toBe("FEAT");
@@ -224,6 +229,7 @@ describe("parseTicketArgs", () => {
     expect(parsed.priority).toBe("low");
     expect(parsed.epic).toBe("EPIC-1");
     expect(parsed.effort).toBe("M");
+    expect(parsed.upstream).toBe("owner/repo#123");
     expect(parsed.error).toBeUndefined();
   });
 
@@ -295,6 +301,12 @@ describe("buildTicketExec", () => {
     ]);
   });
 
+  test("upstream ref passes through to the giwt argv", () => {
+    const parsed = parseTicketArgs(["BUG", "T", "--upstream", "owner/repo#123"]);
+    expect(parsed.upstream).toBe("owner/repo#123");
+    expect(buildTicketExec(parsed)).toEqual(["ticket", "BUG", "T", "--upstream", "owner/repo#123"]);
+  });
+
   test("typeless strict builds the bare subcommand", () => {
     const parsed: ParsedTicket = { type: null, mode: "strict", title: null, body: "", labels: [] };
     expect(buildTicketExec(parsed)).toEqual(["ticket"]);
@@ -339,6 +351,7 @@ describe("ticketUsage", () => {
     scaffoldGiwt(root);
     const usage = ticketUsage(detectTicketEnv(root));
     expect(usage).toContain("/ticket <TYPE>");
+    expect(usage).toContain("--upstream <repo/ref>");
     expect(usage).toContain("giwt: yes");
     expect(usage).toContain(join(root, ".plan/tickets"));
     expect(usage).toContain("FEAT-login-flow");
@@ -377,7 +390,18 @@ describe("buildTicketFallbackPrompt", () => {
     expect(prompt).toContain("**Priority:** high");
     expect(prompt).toContain("**Epic:** EPIC-1");
     expect(prompt).toContain("**Effort:** S");
+    expect(prompt).toContain("**Upstream:** (none)");
     expect(prompt).toContain("Does stuff");
+  });
+
+  test("upstream ref bakes the Upstream header line", () => {
+    const root = tempDir("tkt-fb-up-");
+    const env = detectTicketEnv(root);
+    const prompt = buildTicketFallbackPrompt(
+      env,
+      parseTicketArgs(["BUG", "T", "--upstream", "owner/repo#123"]),
+    );
+    expect(prompt).toContain("**Upstream:** owner/repo#123");
   });
 
   test("missing fields fall back to unset markers", () => {
@@ -436,6 +460,7 @@ describe("ticketCompletions", () => {
       "--priority",
       "--epic",
       "--effort",
+      "--upstream",
     ]);
     expect(ticketCompletions(env, "BUG T --epic EP")).toEqual(["--epic"]);
     // No epic whose id contains the last token → empty.
@@ -446,6 +471,7 @@ describe("ticketCompletions", () => {
     const env = detectTicketEnv(tempDir("tkt-cmp5-"));
     expect(ticketCompletions(env, "BUG Fix crash --la")).toEqual(["--label"]);
     expect(ticketCompletions(env, "BUG T --epic EP")).toEqual(["--epic"]);
+    expect(ticketCompletions(env, "BUG Fix crash --up")).toEqual(["--upstream"]);
   });
 });
 

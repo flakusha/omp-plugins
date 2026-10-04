@@ -18,6 +18,7 @@ import {
   PLAN_EPIC_HEADER_RE,
   STATUS_DONE_RE,
   STATUS_LINE_RE,
+  UPSTREAM_HEADER_RE,
   VERIFIED_AT_RE,
 } from "./keywords";
 import { buildTierPriorityMap } from "./priority-tiers";
@@ -105,6 +106,11 @@ function planFileTicket(
   // body prose must never pollute the field).
   const epicLine = lines.slice(0, 30).find((line) => PLAN_EPIC_HEADER_RE.test(line));
   const epic = epicLine ? (PLAN_EPIC_HEADER_RE.exec(epicLine)?.[1] ?? "").trim() : "";
+  // External-dependency ref per the ticket template (`giwt ticket --upstream`):
+  // `**Upstream:** <ref>` inside the same 30-line header region; body prose
+  // must never pollute the field. Absent/blank = locally actionable.
+  const upstreamLine = lines.slice(0, 30).find((line) => UPSTREAM_HEADER_RE.test(line));
+  const upstream = upstreamLine ? (UPSTREAM_HEADER_RE.exec(upstreamLine)?.[1] ?? "").trim() : "";
   // Reconciled tickets may carry multiple status lines (legacy + follow-up
   // marker); ANY done-looking line closes the ticket (BUG-find-work-closed-
   // epic-reconciliation-stubs-leak-into-roster).
@@ -131,6 +137,7 @@ function planFileTicket(
     domain: domainOf(labels, dir),
     tags: labels,
     epic: epic || undefined,
+    upstream: upstream || undefined,
   };
 }
 

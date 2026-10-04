@@ -11,8 +11,8 @@ import { TICKET_PRIORITIES, TICKET_TYPES } from "./parse";
 export function ticketUsage(env: TicketEnv): string {
   const ids = env.existingIds.length > 0 ? env.existingIds.join(", ") : "none";
   return [
-    "usage: /ticket <TYPE> <title> [body] [--label X] [--priority <p>] [--epic <name>] [--effort <size>]",
-    "       /ticket loose <title> [body] [--label X] [--priority <p>] [--epic <name>] [--effort <size>]",
+    "usage: /ticket <TYPE> <title> [body] [--label X] [--priority <p>] [--epic <name>] [--effort <size>] [--upstream <repo/ref>]",
+    "       /ticket loose <title> [body] [--label X] [--priority <p>] [--epic <name>] [--effort <size>] [--upstream <repo/ref>]",
     "       /ticket list | help",
     `TYPE \u2208 {${TICKET_TYPES.join(", ")}}`,
     `priority \u2208 {${TICKET_PRIORITIES.join(", ")}}`,
@@ -31,6 +31,7 @@ export function buildTicketFallbackPrompt(env: TicketEnv, parsed: ParsedTicket):
   const priority = parsed.priority ?? "(unset)";
   const epic = parsed.epic ?? "(none)";
   const effort = parsed.effort ?? "(unset)";
+  const upstream = parsed.upstream ?? "(none)";
   const body = parsed.body || "No description.";
   return [
     `No giwt detected in ${env.root}. Create the ticket file directly:`,
@@ -43,6 +44,7 @@ export function buildTicketFallbackPrompt(env: TicketEnv, parsed: ParsedTicket):
     `**Priority:** ${priority}`,
     `**Epic:** ${epic}`,
     `**Effort:** ${effort}`,
+    `**Upstream:** ${upstream}`,
     "",
     body,
     "```",
@@ -74,5 +76,7 @@ export function ticketCompletions(env: TicketEnv, argPrefix: string): string[] {
       (id) => id.toLowerCase().includes(last) && id.toLowerCase().includes("epic"),
     );
   }
-  return ["--label", "--priority", "--epic", "--effort"].filter((f) => f.includes(last));
+  return ["--label", "--priority", "--epic", "--effort", "--upstream"].filter((f) =>
+    f.includes(last),
+  );
 }

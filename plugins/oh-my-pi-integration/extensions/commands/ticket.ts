@@ -5,7 +5,7 @@
  * otherwise prompts the user to write the ticket file directly. The
  * handler detects the ticket environment (fs checks, no turn spent)
  * and routes:
- *   - `<TYPE> <title> [body] [--label X] [--priority <p>] [--epic <name>] [--effort <size>]`
+ *   - `<TYPE> <title> [body] [--label X] [--priority <p>] [--epic <name>] [--effort <size>] [--upstream <repo/ref>]`
  *       strict create via giwt (or prompt fallback)
  *   - `loose <title> [body] [flags]`
  *       ordinary create — type defaults to TASK, full text becomes title + body

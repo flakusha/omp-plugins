@@ -28,7 +28,7 @@ function ticketBullets(tickets: WorkTicket[]): string {
   return tickets
     .map(
       (t) =>
-        `- [${t.priority} ${t.id}] ${t.title} (${t.source}${t.matchedVia ? ` · ${t.matchedVia}` : ""})`,
+        `- [${t.priority} ${t.id}] ${t.title} (${t.source}${t.matchedVia ? ` · ${t.matchedVia}` : ""})${t.upstream ? ` (upstream: ${t.upstream})` : ""}`,
     )
     .join("\n");
 }
@@ -110,7 +110,7 @@ export function buildOrchestratePrompt(
     "",
     "Execution plan — build it before touching code:",
     "1. Dependency analysis: identify cross-domain coupling (shared files, API contracts, migration ordering). Independent domains can run in parallel; coupled ones must sequence.",
-    "2. Prioritize within each domain: P0 first, then P1, P2, P3. A P0 blocker in one domain may gate a P1 item in another.",
+    "2. Prioritize within each domain: P0 first, then P1 through P6 (upstream-blocked items last — their (upstream: …) marker names the external dependency). A P0 blocker in one domain may gate a P1 item in another.",
     "3. Parallel execution: for independent domain batches, spawn subagents (one per domain or per independent item) so work progresses concurrently. Each subagent works in its own worktree when the repo supports it (see /worktree).",
     "4. Sequential execution: for dependent items, complete the predecessor before starting the consumer. Do not start a consumer whose prerequisite is blocked.",
     "5. Per-item protocol: implement → verify with the repo's gate (e.g. `bun run verify`) → report verdict. Verdicts: done (implemented + verified), blocked (prerequisite unmet or external dependency), needs-review (ambiguous scope, user confirm required).",

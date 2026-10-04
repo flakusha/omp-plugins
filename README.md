@@ -40,7 +40,7 @@ plugin can be installed directly with `omp plugin install`.
   `**Epic:**` binding feeds connected-item search), GitHub (`gh`),
   `git-issue`, and the repo's own dirty working tree (a `PATCH` review item
   scoped to a performance & bughunting pass), and presents them as a flat
-  `list` (`1,2,3`, `A,B,C`, `P1,P2,P3`, or `B1,F1,E1` schemes, with
+  `list` (`1,2,3`, `A,B,C`, `P0..P6`, or `B1,F1,E1` schemes, with
   `batches` grouping and bug/feature/epic/task filters), a markdown `table`,
   or an interactive `ask` dialog grouped by domain; `ask` filters dialog
   candidates by the topic when a directive matches tickets and hands the

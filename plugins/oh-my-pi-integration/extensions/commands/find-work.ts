@@ -8,7 +8,7 @@
  *   mode:    list (default) | table | ask          (mode keyword only counts
  *            as the first token — later occurrences become directive text)
  *   scheme:  order (1,2,3, default) | letters (A,B,C) |
- *            priorities (P0..P3) | types (B1,F1,E1,T1)
+ *            priorities (P0..P6) | types (B1,F1,E1,T1)
  *   grouping: batches (section per domain; ask mode always groups by domain)
  *   filters: bugs | features | epics | tasks
  *   directive: remaining free text — list/table: substring filter over
