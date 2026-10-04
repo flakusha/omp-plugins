@@ -17,10 +17,12 @@ import type {
   ExtensionAskDialogResult,
   ExtensionCommandContext,
 } from "@oh-my-pi/pi-coding-agent";
+import { argumentItems } from "./completions";
 import { detectFinalizeEnv } from "./finalize";
 import { ASK_DIALOG_TIMEOUT_MS } from "./find-work/keywords";
 import { planTickets, receiptTickets } from "./find-work/roster-receipt-plan";
 import type { WorkTicket } from "./find-work/types";
+import { taskCompletions } from "./task/completions";
 import { type ParsedTask, parseTaskArgs, TaskArgError } from "./task/parse";
 import {
   buildSelectionDirective,
@@ -119,6 +121,8 @@ export function registerTask(pi: ExtensionAPI): void {
   pi.registerCommand("task", {
     description:
       "Dispatch an implementation task: pre-selects work items find-work style, flags shape guidance, task text is authoritative",
+    getArgumentCompletions: (argumentPrefix: string) =>
+      argumentItems(argumentPrefix, taskCompletions(argumentPrefix)),
     handler: async (args, ctx) => {
       const commandCtx = ctx as AskCapableContext;
       const argv = args.trim().split(/\s+/).filter(Boolean);

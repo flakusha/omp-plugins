@@ -20,10 +20,24 @@ import { isGateCsv, parseTaskArgs, TaskArgError, taskSlug } from "../commands/ta
 type CommandHandler = (args: string, ctx: ExtensionCommandContext) => Promise<void>;
 
 class FakePi {
-  commands = new Map<string, { description?: string; handler: CommandHandler }>();
+  commands = new Map<
+    string,
+    {
+      description?: string;
+      getArgumentCompletions?: (arg: string) => Array<{ value: string; label: string }>;
+      handler: CommandHandler;
+    }
+  >();
   sentUserMessages: string[] = [];
 
-  registerCommand(name: string, opts: { description?: string; handler: CommandHandler }): void {
+  registerCommand(
+    name: string,
+    opts: {
+      description?: string;
+      getArgumentCompletions?: (arg: string) => Array<{ value: string; label: string }>;
+      handler: CommandHandler;
+    },
+  ): void {
     this.commands.set(name, opts);
   }
 
@@ -285,5 +299,58 @@ describe("/task pre-select dialog", () => {
     await handler("", makeCtx(notified));
     expect(notified[0]?.[1]).toBe("error");
     expect(pi.sentUserMessages.length).toBe(0);
+  });
+});
+
+describe("/task argument completions", () => {
+  function taskCompletionsFn(): (arg: string) => Array<{ value: string; label: string }> {
+    const pi = new FakePi();
+    registerTask(pi as unknown as ExtensionAPI);
+    const completions = pi.commands.get("task")?.getArgumentCompletions;
+    if (!completions) throw new Error("/task registered without getArgumentCompletions");
+    return completions;
+  }
+
+  it("is registered and previews the flag vocabulary on an empty prefix", () => {
+    const labels = taskCompletionsFn()("").map((item) => item.label);
+    expect(labels).toEqual(
+      expect.arrayContaining(["-j", "-a", "--good", "--fast", "--skills", "--worktree"]),
+    );
+  });
+
+  it("filters suggestions by the partially typed token", () => {
+    expect(taskCompletionsFn()("--jo").map((i) => i.label)).toEqual(["--jobs"]);
+    expect(taskCompletionsFn()("-s").map((i) => i.label)).toEqual(["-s"]);
+    expect(taskCompletionsFn()("--s").map((i) => i.label)).toEqual([
+      "--strict",
+      "--shallow",
+      "--skills",
+    ]);
+  });
+
+  it("completes enumerable flag values inline", () => {
+    expect(taskCompletionsFn()("-s ").map((i) => i.label)).toEqual(["min", "max", "reasonable"]);
+    expect(taskCompletionsFn()("-g ").map((i) => i.label)).toEqual(["all", "none"]);
+    expect(taskCompletionsFn()("-g n").map((i) => i.label)).toEqual(["none"]);
+  });
+
+  it("stays silent in free-text, numeric, and terminated regions", () => {
+    expect(taskCompletionsFn()("-j ")).toEqual([]);
+    expect(taskCompletionsFn()("--base ")).toEqual([]);
+    expect(taskCompletionsFn()("fix the login race ")).toEqual([]);
+    expect(taskCompletionsFn()("-m ship it ")).toEqual([]);
+    expect(taskCompletionsFn()("fix -- ")).toEqual([]);
+    expect(taskCompletionsFn()("--bogus ")).toEqual([]);
+  });
+
+  it("adapts items to the TUI contract: value replaces the argument region", () => {
+    const items = taskCompletionsFn()("--go");
+    expect(items).toEqual([{ value: "--good ", label: "--good" }]);
+    const afterFlag = taskCompletionsFn()("-w feat-x --s");
+    expect(afterFlag.map((i) => i.value)).toEqual([
+      "-w feat-x --strict ",
+      "-w feat-x --shallow ",
+      "-w feat-x --skills ",
+    ]);
   });
 });

@@ -51,6 +51,7 @@ export const AGENT_PAYLOADS: readonly [string, string][] = [
   ["extensions/commands/task.ts", "extensions/commands/task.ts"],
   ["extensions/commands/task/parse.ts", "extensions/commands/task/parse.ts"],
   ["extensions/commands/task/flags.ts", "extensions/commands/task/flags.ts"],
+  ["extensions/commands/task/completions.ts", "extensions/commands/task/completions.ts"],
   ["extensions/commands/task/prompt.ts", "extensions/commands/task/prompt.ts"],
   ["extensions/commands/ticket/env.ts", "extensions/commands/ticket/env.ts"],
   ["extensions/commands/ticket/parse.ts", "extensions/commands/ticket/parse.ts"],
