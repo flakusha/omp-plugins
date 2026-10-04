@@ -53,10 +53,72 @@ export interface AskCapableContext extends ExtensionCommandContext {
   };
 }
 
-/** Open-work roster for the pre-select dialog: .plan + receipt, fs-only.
+/** Timeout for the giwt roster subprocess call (mirrors bookkeep/ticket). */
+const GIWT_EXEC_TIMEOUT_MS = 30_000;
+
+/**
+ * Roster via `giwt task --roster` (JSON array `[{id, title, source}]` to stdout).
+ * Fail-open: returns null on any failure (exec throw, non-zero exit, empty
+ * stdout, JSON parse error) and the caller falls back to local fs readers.
+ */
+export async function giwtRosterOptions(
+  pi: ExtensionAPI,
+  _cwd: string | undefined,
+): Promise<WorkTicket[] | null> {
+  let stdout: string;
+  try {
+    const res = await pi.exec("giwt", ["task", "--roster"], { timeout: GIWT_EXEC_TIMEOUT_MS });
+    const exitCode = "exitCode" in res && typeof res.exitCode === "number" ? res.exitCode : 0;
+    if (exitCode !== 0) return null;
+    stdout = (res.stdout ?? "").trim();
+    if (!stdout) return null;
+  } catch {
+    return null; // giwt unavailable or errored
+  }
+  let entries: unknown;
+  try {
+    entries = JSON.parse(stdout);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(entries)) return null;
+  const tickets: WorkTicket[] = [];
+  for (const entry of entries) {
+    if (!entry || typeof entry !== "object") continue;
+    if (!("id" in entry) || !("title" in entry)) continue;
+    const id = entry.id;
+    const title = entry.title;
+    if (typeof id !== "string" || typeof title !== "string") continue;
+    const rawSource = "source" in entry ? entry.source : undefined;
+    const source = typeof rawSource === "string" && rawSource ? rawSource : "plan";
+    tickets.push({
+      id,
+      title,
+      source,
+      kind: "task",
+      priority: "P3",
+      domain: source,
+    });
+  }
+  return tickets;
+}
+
+/** Open-work roster for the pre-select dialog: giwt first, fs fallback.
  * Deduped by tracker id — a receipt job and its `.plan` ticket file are
  * the same work item and must not appear as two dialog options. */
-export function taskWorkOptions(root: string, cap = 12): WorkTicket[] {
+export async function taskWorkOptions(
+  pi: ExtensionAPI | undefined,
+  root: string,
+  cap = 12,
+): Promise<WorkTicket[]> {
+  if (pi) {
+    try {
+      const giwt = await giwtRosterOptions(pi, root);
+      if (giwt) return giwt.slice(0, cap);
+    } catch {
+      // fall through to local readers
+    }
+  }
   let tickets: WorkTicket[] = [];
   try {
     tickets = [...planTickets(root), ...receiptTickets(root)];
@@ -139,7 +201,7 @@ export function registerTask(pi: ExtensionAPI): void {
       const envLine = taskEnvironmentLine(commandCtx.cwd);
       let directive = flags.directive;
       if (directive.trim().length === 0) {
-        const options = taskWorkOptions(commandCtx.cwd);
+        const options = await taskWorkOptions(pi, commandCtx.cwd);
         const dialogable = options.length > 0 && commandCtx.ui.askDialog !== undefined;
         if (!dialogable) {
           commandCtx.ui.notify(

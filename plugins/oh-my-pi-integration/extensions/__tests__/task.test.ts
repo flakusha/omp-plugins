@@ -29,6 +29,19 @@ class FakePi {
     }
   >();
   sentUserMessages: string[] = [];
+  execImpl?: (
+    file: string,
+    args: string[],
+  ) => Promise<{ stdout: string; stderr: string; exitCode?: number }>;
+
+  async exec(
+    file: string,
+    args: string[],
+    _options?: { timeout?: number },
+  ): Promise<{ stdout: string; stderr: string; exitCode?: number }> {
+    if (this.execImpl) return this.execImpl(file, args);
+    throw new Error(`giwt unavailable (no exec stub for ${file})`);
+  }
 
   registerCommand(
     name: string,
@@ -289,6 +302,60 @@ describe("/task pre-select dialog", () => {
     await handler("", dialogCtx(root, notified, { kind: "select", results: [] }));
     expect(notified.map(([, level]) => level).every((level) => level === "info")).toBe(true);
     expect(pi.sentUserMessages.length).toBe(0);
+  });
+
+  it("prefers the giwt roster when giwt answers", async () => {
+    const root = tempDir("giwt-task-dialog-");
+    scaffoldReceipt(root);
+    const pi = new FakePi();
+    pi.execImpl = () =>
+      Promise.resolve({
+        stdout: JSON.stringify([
+          { id: "G-1", title: "giwt first", source: "plan" },
+          { id: "G-2", title: "giwt second", source: "plan" },
+        ]),
+        stderr: "",
+        exitCode: 0,
+      });
+    registerTask(pi as unknown as ExtensionAPI);
+    const handler = taskHandler(pi);
+    const notified: Array<[string, string | undefined]> = [];
+    let seenLabels: string[] = [];
+    const ctx = {
+      cwd: root,
+      ui: {
+        notify: (message: string, level?: string) => notified.push([message, level]),
+        askDialog: (questions: Array<{ options: Array<{ label: string }> }>) => {
+          seenLabels = questions[0]?.options.map((o) => o.label) ?? [];
+          return Promise.resolve({
+            kind: "select",
+            results: [{ selectedOptions: ["G-1 — giwt first"] }],
+          });
+        },
+      },
+    } as unknown as ExtensionCommandContext;
+    await handler("", ctx);
+    expect(seenLabels).toEqual(["G-1 — giwt first", "G-2 — giwt second"]);
+    const sent = pi.sentUserMessages[0] ?? "";
+    expect(sent).toContain("G-1 — giwt first (plan)");
+    expect(sent).not.toContain("T-01");
+  });
+
+  it("falls back to the local roster when giwt fails", async () => {
+    const root = tempDir("giwt-task-dialog-");
+    scaffoldReceipt(root);
+    const pi = new FakePi();
+    pi.execImpl = () => Promise.reject(new Error("giwt unavailable"));
+    registerTask(pi as unknown as ExtensionAPI);
+    const handler = taskHandler(pi);
+    const notified: Array<[string, string | undefined]> = [];
+    const dialogResult = {
+      kind: "select",
+      results: [{ selectedOptions: ["T-01 — ship the widget"] }],
+    };
+    await handler("", dialogCtx(root, notified, dialogResult));
+    const sent = pi.sentUserMessages[0] ?? "";
+    expect(sent).toContain("T-01 — ship the widget (receipt)");
   });
 
   it("falls back to usage when no roster and no dialog-capable UI", async () => {
