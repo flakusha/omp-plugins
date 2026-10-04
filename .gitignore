@@ -58,6 +58,8 @@ typings/
 # dotenv environment variables file
 .env
 .env.test
+# giwt agent credentials (GPG key id / passphrase source)
+.credentials.env
 # parcel-bundler cache (https://parceljs.org/)
 .cache
 # Next.js build output
