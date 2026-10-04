@@ -31,8 +31,10 @@ export function buildTicketFallbackPrompt(env: TicketEnv, parsed: ParsedTicket):
   const priority = parsed.priority ?? "(unset)";
   const epic = parsed.epic ?? "(none)";
   const effort = parsed.effort ?? "(unset)";
-  const upstream = parsed.upstream ?? "(none)";
   const body = parsed.body || "No description.";
+  // Upstream is conditional (mirrors giwt's renderTicketFile): an always-on
+  // `**Upstream:** (none)` line would parse back as a real ref and demote
+  // the ticket below local work. Absent flag = no line = locally actionable.
   return [
     `No giwt detected in ${env.root}. Create the ticket file directly:`,
     `1. Write \`${abs}\` with scaffold:`,
@@ -44,7 +46,7 @@ export function buildTicketFallbackPrompt(env: TicketEnv, parsed: ParsedTicket):
     `**Priority:** ${priority}`,
     `**Epic:** ${epic}`,
     `**Effort:** ${effort}`,
-    `**Upstream:** ${upstream}`,
+    ...(parsed.upstream ? [`**Upstream:** ${parsed.upstream}`] : []),
     "",
     body,
     "```",

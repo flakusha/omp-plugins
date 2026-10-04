@@ -390,7 +390,9 @@ describe("buildTicketFallbackPrompt", () => {
     expect(prompt).toContain("**Priority:** high");
     expect(prompt).toContain("**Epic:** EPIC-1");
     expect(prompt).toContain("**Effort:** S");
-    expect(prompt).toContain("**Upstream:** (none)");
+    // No --upstream flag: no Upstream line (an always-on line would parse
+    // back as a ref and demote the ticket). Mirrors giwt's renderTicketFile.
+    expect(prompt).not.toContain("**Upstream:**");
     expect(prompt).toContain("Does stuff");
   });
 

@@ -49,6 +49,9 @@ export {
 export { type FetchOpts, fetchTickets } from "./find-work/fetch";
 // Tab completions + command registration.
 export { FIND_WORK_SUGAR, findWorkCompletions, registerFindWork } from "./find-work/handler";
+// Present pipeline (filter+demote+cap+render) — demoteUpstream is the
+// stable-partition that keeps upstream-blocked tickets visible but last.
+export { demoteUpstream, presentFindWork, runAsk } from "./find-work/handler-present";
 // Keyword tables, named regexes, tunables.
 // Search/flag vocabulary.
 export {
@@ -86,6 +89,7 @@ export {
   TOOL_CLUSTER_BUDGET_MS,
   TOOL_MAX_TICKETS,
   TYPECHECK_TIMEOUT_MS,
+  UPSTREAM_HEADER_RE,
 } from "./find-work/keywords";
 // Knip + jscpd cluster.
 export type { CloneFinding, KnipFinding } from "./find-work/knip-jscpd";
