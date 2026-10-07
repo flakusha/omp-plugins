@@ -30,7 +30,12 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { CustomMessagePayload } from "@oh-my-pi/pi-coding-agent";
 import { resolveGiwtConfig } from "../util/giwt-config";
-import { formatGiwtLedgerFooter, type GiwtLedgerEntry, readGiwtLedger } from "./giwt-bridge";
+import {
+  formatGiwtLedgerFooter,
+  type GiwtLedgerEntry,
+  MAX_LEDGER_ENTRIES,
+  readGiwtLedger,
+} from "./giwt-bridge";
 import { activeLedgerWatcher, type LedgerWatchRecord } from "./ledger-watch";
 import { atomicWrite, carry } from "./receipt-carry";
 import { type CarryResult, RECEIPT_KEEP, RECEIPT_MAX_LINES } from "./receipt-doc";
@@ -187,7 +192,9 @@ function buildSourcesLabel(
  * read), summary from msg.
  */
 function mapWatchRecordsToEntries(records: LedgerWatchRecord[]): GiwtLedgerEntry[] {
-  return records.map((r, i) => ({
+  // Same cap as readGiwtLedger: both render paths must agree on the footer's
+  // `…(N more)` marker for the same ledger. Records arrive newest-first.
+  return records.slice(0, MAX_LEDGER_ENTRIES).map((r, i) => ({
     id: `GL-${String(i + 1).padStart(2, "0")}`,
     table: "job" as const,
     state: "observed" as const,

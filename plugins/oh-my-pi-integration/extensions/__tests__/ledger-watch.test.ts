@@ -3,6 +3,7 @@ import type { FSWatcher } from "node:fs";
 import { mkdirSync, mkdtempSync, rmSync, watch, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { MAX_LEDGER_ENTRIES } from "../receipt/giwt-bridge";
 import {
   __setWatchFnForTests,
   activeLedgerWatcher,
@@ -135,6 +136,23 @@ describe("createLedgerWatcher", () => {
     writeFileSync(ledgerPath, v1Line(0), { flag: "a" });
     await until(() => batches.length > 0);
     expect(batches[0]).toEqual(["m0"]);
+  });
+
+  test("snapshot stays bounded at MAX_LEDGER_ENTRIES", async () => {
+    const { ledgerPath } = makeTree();
+    watcher = createLedgerWatcher([ledgerPath], { debounceMs: DEBOUNCE_MS, pollMs: POLL_MS });
+    watcher.start();
+
+    // One burst of 40 appends: the cache must not retain more than the cap.
+    const lines = Array.from({ length: 40 }, (_, i) => v1Line(i)).join("");
+    writeFileSync(ledgerPath, lines, { flag: "a" });
+    await until(() => watcher!.snapshot().length === MAX_LEDGER_ENTRIES);
+
+    const snap = watcher.snapshot();
+    expect(snap).toHaveLength(MAX_LEDGER_ENTRIES);
+    // Newest-first: of m0..m39 only the newest 30 survive (m10..m39).
+    expect(snap[0].msg).toBe("m39");
+    expect(snap[MAX_LEDGER_ENTRIES - 1].msg).toBe("m10");
   });
 
   test("stop() halts delivery and clears timers", async () => {
@@ -288,6 +306,30 @@ describe("readGiwtFooter watcher integration", () => {
     expect(out).toBeDefined();
     expect(out!.message.content).toContain("[giwt ledger]");
     expect(out!.message.content).toContain("run: m5");
+  });
+
+  test("watcher and read paths render an identical footer for the same ledger", async () => {
+    const dir = makeGiwtTree();
+    const ledgerPath = join(dir, "tree", ".ledger.jsonl");
+    // 50 records: the read path caps at 30 and renders `…(18 more)`; the
+    // watcher path must pin to exactly the same lines.
+    writeFileSync(ledgerPath, Array.from({ length: 50 }, (_, i) => v1Line(i)).join(""));
+
+    const giwtSection = (content: string) => content.slice(content.indexOf("[giwt ledger]"));
+
+    stopDefaultLedgerWatcher(); // read path: one-shot file read
+    const viaRead = await carryReceipt(dir, {});
+    expect(viaRead).toBeDefined();
+    expect(giwtSection(viaRead!.message.content)).toContain("…(18 more)");
+
+    installDefaultLedgerWatcher(dir); // watcher path: cached snapshot
+    try {
+      const viaWatcher = await carryReceipt(dir, {});
+      expect(viaWatcher).toBeDefined();
+      expect(giwtSection(viaWatcher!.message.content)).toBe(giwtSection(viaRead!.message.content));
+    } finally {
+      stopDefaultLedgerWatcher();
+    }
   });
 });
 

@@ -18,7 +18,7 @@
 
 import { type FSWatcher, statSync, watch } from "node:fs";
 import { dirname } from "node:path";
-import { resolveGiwtLedgerPath } from "./giwt-bridge";
+import { MAX_LEDGER_ENTRIES, resolveGiwtLedgerPath } from "./giwt-bridge";
 import { type LedgerWatchRecord, readNewRecords } from "./ledger-watch-core";
 
 export type { LedgerWatchRecord } from "./ledger-watch-core";
@@ -99,6 +99,10 @@ export function createLedgerWatcher(
     else if (res.rewrote)
       state.records = res.records; // snapshot mirrors the new file
     else if (res.records.length > 0) state.records.push(...res.records);
+    // Bound the cache: keep only the newest MAX_LEDGER_ENTRIES so a long
+    // session cannot grow memory without limit.
+    if (state.records.length > MAX_LEDGER_ENTRIES)
+      state.records = state.records.slice(-MAX_LEDGER_ENTRIES);
     return res.records;
   }
 
