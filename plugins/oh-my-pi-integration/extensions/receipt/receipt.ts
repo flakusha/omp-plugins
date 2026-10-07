@@ -122,10 +122,46 @@ function readAndCarryToml(tomlPath: string, tmpWrites?: string[]): string[] {
   });
 }
 
-/** Build the joined footer string, truncating with a marker when over the line cap. */
-function joinFooterLines(lines: string[]): string {
-  if (lines.length <= RECEIPT_MAX_LINES) return lines.join("\n");
-  return `${lines.slice(0, RECEIPT_MAX_LINES).join("\n")}\n…(truncated)`;
+/** Section header lines (`[receipt n=…]`, `[giwt ledger]`) — always kept. */
+const FOOTER_HEADER_RE = /^\[(receipt n=|giwt ledger)/;
+
+/** Truncation marker lines (`…(N more)`) — droppable, never counted as entries. */
+const FOOTER_MARKER_RE = /^\s*…\(/;
+
+/** Select which combined lines survive the shared budget: headers always, blockers next, then earliest. */
+function selectBudgetedLines(combined: string[]): { kept: string[]; droppedEntries: number } {
+  const budget = RECEIPT_MAX_LINES - 1; // reserve the marker line
+  const keep = new Set<number>();
+  for (const [i, line] of combined.entries()) {
+    if (FOOTER_HEADER_RE.test(line)) keep.add(i);
+  }
+  for (const [i, line] of combined.entries()) {
+    if (line.includes("[blocker]") && keep.size < budget) keep.add(i);
+  }
+  for (let i = 0; i < combined.length && keep.size < budget; i++) {
+    if (!keep.has(i) && !FOOTER_MARKER_RE.test(combined[i] ?? "")) keep.add(i);
+  }
+  const kept: string[] = [];
+  let droppedEntries = 0;
+  for (const [i, line] of combined.entries()) {
+    if (keep.has(i)) kept.push(line);
+    else if (!FOOTER_MARKER_RE.test(line)) droppedEntries += 1;
+  }
+  return { kept, droppedEntries };
+}
+
+/**
+ * Join the combined footer under the shared RECEIPT_MAX_LINES budget. This is
+ * where TOML entry lines and giwt activity lines compete for ONE accounted
+ * budget: headers always survive, blocker-flagged lines are retained ahead of
+ * non-blocker lines when lines must drop, and a final `…(N more)` marker
+ * states exactly how many entries were cut (mirroring giwt-bridge.ts).
+ */
+function joinFooterLines(tomlFooter: string[], giwtFooter: string[]): string {
+  const combined = [...tomlFooter, ...giwtFooter];
+  if (combined.length <= RECEIPT_MAX_LINES) return combined.join("\n");
+  const { kept, droppedEntries } = selectBudgetedLines(combined);
+  return [...kept, `…(${droppedEntries} more)`].join("\n");
 }
 
 /** Build the human-readable "sources" label (e.g. `.omp/receipt.toml + .ledger.jsonl`). */
@@ -202,7 +238,7 @@ export async function carryReceipt(
   const combinedFooter = [...tomlFooter, ...giwtFooter];
   if (combinedFooter.length === 0) return undefined; // nothing to carry
 
-  const footer = joinFooterLines(combinedFooter);
+  const footer = joinFooterLines(tomlFooter, giwtFooter);
   const sources = buildSourcesLabel(
     giwtConfig.receiptPath,
     cwd,

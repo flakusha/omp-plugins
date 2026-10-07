@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 omp-plugins Contributors
 
 /**
- * Receipt document model — line-preserving parse and footer rendering.
- * Split out of `receipt.ts`; see that file for the carriage overview.
+ * Receipt document model and footer rendering — parsing lives in
+ * `receipt-parse.ts`; see `receipt.ts` for the carriage overview.
  */
 
 /** Finished jobs are carried at most this many receipts before pruning. */
@@ -57,149 +57,16 @@ export interface CarryResult {
   entryCount: number;
 }
 
-const HEADER_RE = /^\s*\[\[(job|issue)\]\]\s*$/;
-const CARRIAGE_RE = /^\s*\[carriage\]\s*$/;
-const OTHER_TABLE_RE = /^\s*\[[^[]/;
-/** One TOML key segment: bare (`F-01`) or basic-string quoted (`"F-02"`). */
-const KEY_SEGMENT_SRC = '(?:[A-Za-z0-9_-]+|"(?:[^"\\\\]|\\\\.)*")';
-/** A `key = value` line: dotted key paths (quoted segments allowed), anchored. */
-const KEY_RE = new RegExp(
-  `^\\s*(${KEY_SEGMENT_SRC}(?:\\s*\\.\\s*${KEY_SEGMENT_SRC})*)\\s*=\\s*(.*?)\\s*$`,
-);
-/** Individual segments of a parsed key path (used to unquote each dotted part). */
-const KEY_SEGMENT_RE = new RegExp(KEY_SEGMENT_SRC, "g");
-/** A line that looks like `key = value` even when KEY_RE rejects its key syntax. */
-const KEYISH_LINE_RE = /^\s*[^#[\]]+?=/;
-const BASIC_STRING_RE = /^"((?:[^"\\]|\\.)*)"\s*$/;
+import { KEY_RE, normalizeKey, unquote } from "./receipt-parse";
 
-function isEntryTable(value: string | undefined): value is EntryTable {
-  return value === "job" || value === "issue";
-}
-
-/** Strip one layer of TOML basic-string quoting; other values pass through. */
-function unquote(raw: string): string {
-  const m = BASIC_STRING_RE.exec(raw);
-  if (!m?.[1]) return raw;
-  return m[1].replace(/\\(.)/g, "$1");
-}
-
-/** Normalize a parsed key path: unquote every dotted segment (`"F-02"` → `F-02`). */
-function normalizeKey(raw: string): string {
-  KEY_SEGMENT_RE.lastIndex = 0;
-  return [...raw.matchAll(KEY_SEGMENT_RE)].map((m) => unquote(m[0])).join(".");
-}
-
-/** Width guard for the artifacts footer line; the count always survives. */
-const ARTIFACTS_LINE_MAX = 120;
-
-/** Matches one TOML basic string inside an array value (tolerant). */
-const ARRAY_STRING_RE = /"((?:[^"\\]|\\.)*)"/g;
-
-/** Tolerantly parse a TOML string-array value (`[".tmp/a", …]`); malformed → []. */
-function parseArtifactArray(raw: string): string[] {
-  if (!raw.trim().startsWith("[")) return [];
-  const out: string[] = [];
-  for (const match of raw.matchAll(ARRAY_STRING_RE)) {
-    const inner = match[1];
-    if (inner === undefined) continue;
-    out.push(inner.replace(/\\(.)/g, "$1"));
-  }
-  return out;
-}
-
-/** Record a `session_artifacts = […]` line onto the doc (carriage-level metadata). */
-function applyArtifactsLine(doc: ReceiptDoc, rawValue: string, index: number): void {
-  doc.sessionArtifacts = parseArtifactArray(rawValue);
-  doc.artifactsLine = index;
-}
-
-/** Classify one `key = value` body line against the entry/carriage state. */
-function applyKeyLine(
-  doc: ReceiptDoc,
-  current: ReceiptEntry | null,
-  inCarriage: boolean,
-  line: string,
-  index: number,
-): void {
-  const kv = KEY_RE.exec(line);
-  if (!kv?.[1]) return;
-  const key = normalizeKey(kv[1]);
-  const rawValue = kv[2] ?? "";
-  if (inCarriage) {
-    if (key === "n" && /^\d+$/.test(rawValue)) {
-      doc.n = Number(rawValue);
-      doc.nLine = index;
-    } else if (key === "session_artifacts") {
-      applyArtifactsLine(doc, rawValue, index);
-    }
-    return;
-  }
-  if (!current) {
-    // Outside every [[job]]/[[issue]] block: `session_artifacts` is doc-owned
-    // metadata (like `n`), never entry payload.
-    if (key === "session_artifacts") applyArtifactsLine(doc, rawValue, index);
-    return;
-  }
-  if (current.firstKey === undefined) current.firstKey = key;
-  if (key === "state") current.state = unquote(rawValue);
-  else if (key === "done_at" && /^\d+$/.test(rawValue)) current.doneAt = Number(rawValue);
-}
-
-/** Matches a `# … Blocker …` comment line (case-insensitive). */
-const BLOCKER_LINE_RE = /(^|\s)#\s*blocker\b/i;
-
-/** Record body-line signals onto the current entry: blocker flag, block extent, key-line presence. */
-function applyBodyLine(current: ReceiptEntry | null, line: string, index: number): void {
-  if (!current) return;
-  if (BLOCKER_LINE_RE.test(line)) current.blocker = true;
-  if (line.trim() !== "") current.end = index;
-  if (KEYISH_LINE_RE.test(line)) current.sawKeyLine = true;
-}
-
-/** Parse receipt TOML text into a line-preserving doc model. Malformed input is tolerated. */
-export function parseReceipt(text: string): ReceiptDoc {
-  const lines = text.split("\n");
-  const doc: ReceiptDoc = {
-    lines,
-    n: 0,
-    nLine: -1,
-    carriageLine: -1,
-    sessionArtifacts: [],
-    artifactsLine: -1,
-    entries: [],
-  };
-  let current: ReceiptEntry | null = null;
-  let inCarriage = false;
-
-  for (const [index, line] of lines.entries()) {
-    const header = HEADER_RE.exec(line);
-    if (header && isEntryTable(header[1])) {
-      current = { table: header[1], start: index, end: index, blocker: false, sawKeyLine: false };
-      doc.entries.push(current);
-      inCarriage = false;
-      continue;
-    }
-    if (CARRIAGE_RE.test(line)) {
-      inCarriage = true;
-      doc.carriageLine = index;
-      current = null;
-      continue;
-    }
-    if (OTHER_TABLE_RE.test(line)) {
-      // Any other `[table]` ends the current block without opening an entry.
-      inCarriage = false;
-      current = null;
-      continue;
-    }
-    applyBodyLine(current, line, index);
-    applyKeyLine(doc, current, inCarriage, line, index);
-  }
-  return doc;
-}
+export { parseReceipt } from "./receipt-parse";
 
 export function isFinished(entry: ReceiptEntry): boolean {
   return (entry.state ?? DEFAULT_STATE).trim().toLowerCase() === "finished";
 }
+
+/** Width guard for the artifacts footer line; the count always survives. */
+const ARTIFACTS_LINE_MAX = 120;
 
 /** Render one entry as a compact footer line; null when it carries nothing. */
 function renderEntry(doc: ReceiptDoc, entry: ReceiptEntry): string | null {
@@ -247,13 +114,46 @@ function renderArtifactsLine(artifacts: string[]): string {
   return `${head}${joined ? `${joined}, …` : "…"})`;
 }
 
-/** Render the compact footer body lines for all surviving entries. */
+/** Pick which rendered entries survive the line cap: blockers first, then earliest. */
+function capEntryLines(
+  items: { line: string; blocker: boolean }[],
+  budget: number,
+): { lines: string[]; dropped: number } {
+  if (items.length <= budget) return { lines: items.map((i) => i.line), dropped: 0 };
+  const keep = new Set<number>();
+  for (const [i, item] of items.entries()) {
+    if (item.blocker && keep.size < budget) keep.add(i);
+  }
+  for (let i = 0; i < items.length && keep.size < budget; i++) {
+    if (!items[i]?.blocker) keep.add(i);
+  }
+  return {
+    lines: items.filter((_, i) => keep.has(i)).map((i) => i.line),
+    dropped: items.length - keep.size,
+  };
+}
+
+/**
+ * Render the compact footer body lines, capped at RECEIPT_MAX_LINES.
+ * Blocker entries are retained ahead of non-blocker entries when lines must
+ * drop; a `…(N more)` marker states how many entries were cut. The artifacts
+ * line stays the lowest-priority line: it is dropped first, never the jobs.
+ */
 export function renderFooter(doc: ReceiptDoc): string[] {
-  const out: string[] = [`[receipt n=${doc.n}]`];
+  const rendered: { line: string; blocker: boolean }[] = [];
   for (const entry of doc.entries) {
     const line = renderEntry(doc, entry);
-    if (line) out.push(line);
+    if (line !== null) rendered.push({ line, blocker: entry.blocker });
   }
+  const out: string[] = [`[receipt n=${doc.n}]`];
+  if (1 + rendered.length > RECEIPT_MAX_LINES) {
+    // Entry lines alone overflow the cap: keep blockers ahead of non-blockers
+    // and state how many entries were cut with a `…(N more)` marker.
+    const { lines, dropped } = capEntryLines(rendered, RECEIPT_MAX_LINES - 2);
+    out.push(...lines, `…(${dropped} more)`);
+    return out;
+  }
+  out.push(...rendered.map((r) => r.line));
   // The artifacts line is the lowest-priority footer line: keep the whole
   // footer within RECEIPT_MAX_LINES by dropping it first, never the jobs.
   if (doc.sessionArtifacts.length > 0 && out.length + 1 <= RECEIPT_MAX_LINES) {

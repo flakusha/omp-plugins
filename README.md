@@ -34,8 +34,11 @@ plugin can be installed directly with `omp plugin install`.
   preserved, never deleted). Each carry also
   records a `session_artifacts = [...]` key listing paths written under
   `.tmp/` during the session (in-process write tracker), surfaced in the
-  footer as a one-line `artifacts: N`. Fail-open throughout;
-  opt out with `PI_RECEIPT_DISABLE=1`.
+  footer as a one-line `artifacts: N`. The rendered footer is capped at 30
+  lines under one shared budget across TOML entries and giwt activity lines:
+  blocker-flagged entries are retained ahead of non-blockers when lines must
+  drop, and a `…(N more)` marker states how many entries were cut.
+  Fail-open throughout; opt out with `PI_RECEIPT_DISABLE=1`.
 - **`/find-work` command** — discovers open work items across the receipt
   ledger, `.plan/` docs (labels read from YAML frontmatter `labels:`,
   `**Labels:**`, or `**Tags:**` headers drive kind/priority/domain; the
@@ -62,7 +65,8 @@ plugin can be installed directly with `omp plugin install`.
   results with `match: …` annotations; `-m`/`-d <directive>` carries an
   explicit user directive + approach recommendation into the dispatched turn
   (distinct from the positional filter text); `--fast` skips the live tool
-  findings entirely (`-s` implies it).
+  findings entirely (`-s` implies it); `--max N` caps the ticket pool and
+  `--page N` the ask-dialog page size (positive integers).
 - **GPG & SSH hard-stop guards** — when a commit signing or ssh-agent/socket
   failure needs a human (locked GPG key, stale SSH agent), substitutes an
   imperative hard-stop directive and blocks the agent's usual self-recovery

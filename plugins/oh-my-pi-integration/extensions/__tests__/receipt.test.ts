@@ -229,6 +229,30 @@ describe("renderFooter", () => {
   });
 });
 
+describe("renderFooter — line cap", () => {
+  const manyJobs = (count: number, blockerAt?: number): string =>
+    Array.from({ length: count }, (_, i) =>
+      i === blockerAt
+        ? `[[job]]\n# Blocker: upstream down\nJ-${String(i).padStart(2, "0")} = "work ${i}"`
+        : `[[job]]\nJ-${String(i).padStart(2, "0")} = "work ${i}"`,
+    ).join("\n");
+
+  test("caps its own return length at RECEIPT_MAX_LINES with a counting marker", () => {
+    const footer = renderFooter(parseReceipt(manyJobs(40)));
+    // Direct length assertion: a renderer regression is caught even if the
+    // caller still slices.
+    expect(footer.length).toBeLessThanOrEqual(RECEIPT_MAX_LINES);
+    expect(footer[footer.length - 1]).toBe("…(12 more)"); // 28 of 40 kept
+  });
+
+  test("keeps a blocker entry that would fall past line 30", () => {
+    const footer = renderFooter(parseReceipt(manyJobs(40, 37)));
+    expect(footer.length).toBeLessThanOrEqual(RECEIPT_MAX_LINES);
+    expect(footer).toContain("job (in progress) [blocker] J-37: work 37");
+    expect(footer).toContain("…(12 more)");
+  });
+});
+
 describe("carryReceipt — IO wiring", () => {
   test("injects a footer message and writes the chored document back", async () => {
     const cwd = tempDir("receipt-io-");
@@ -283,6 +307,37 @@ describe("carryReceipt — IO wiring", () => {
     const written = readFileSync(join(cwd, ".omp", "receipt.toml"), "utf8");
     expect(written).toContain("'odd key' = \"one\""); // no block removed
     expect(written).toContain("n = 1"); // the carry happened
+  });
+
+  test("shared budget: TOML blocker survives trailing giwt lines when combined exceeds 30", async () => {
+    const cwd = tempDir("receipt-budget-");
+    mkdirSync(join(cwd, ".omp"));
+    const toml = [
+      ...Array.from({ length: 24 }, (_, i) => `[[job]]\nT-${i} = "t${i}"`),
+      '[[job]]\n# Blocker\nTBLOCK = "blocked toml job"',
+    ].join("\n");
+    writeFileSync(join(cwd, ".omp", "receipt.toml"), `${toml}\n`);
+    writeFileSync(join(cwd, "giwt.toml"), '[paths]\ntree = "tree"\n');
+    mkdirSync(join(cwd, "tree"), { recursive: true });
+    const ledger = `${Array.from({ length: 15 }, (_, i) =>
+      JSON.stringify({
+        v: 1,
+        ts: `2026-09-10T07:${String(i).padStart(2, "0")}:00Z`,
+        pid: 1,
+        cmd: "run",
+        branch: "fix",
+        msg: `giwt ${i}`,
+      }),
+    ).join("\n")}\n`;
+    writeFileSync(join(cwd, "tree", ".ledger.jsonl"), ledger);
+    const result = await carryReceipt(cwd, {});
+    const content = result?.message.content ?? "";
+    // 26 TOML lines + 14 giwt lines = 40 combined > 30: the TOML blocker must
+    // not be displaced by the trailing giwt lines.
+    expect(content).toContain("[blocker] TBLOCK: blocked toml job");
+    expect(content).toMatch(/…\(\d+ more\)/); // the drop is countable
+    const lines = content.split("\n");
+    expect(lines.length).toBeLessThanOrEqual(RECEIPT_MAX_LINES + 1); // intro + capped footer
   });
 
   test("carries giwt ledger alongside TOML receipt", async () => {

@@ -59,6 +59,38 @@
     "status": "done",
     "git_issue": "f178ada"
   },
+  "BUG-FOOTER-TRUNCATION-CAN-SILENTLY-DROP-BLOCKER-ENTRIES-FROM-THE": {
+    "hash": "005a67b",
+    "git_issue": "005a67b",
+    "extid": "BUG-FOOTER-TRUNCATION-CAN-SILENTLY-DROP-BLOCKER-ENTRIES-FROM-THE",
+    "type": "BUG",
+    "title": "footer truncation can silently drop blocker entries from the receipt",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "tags": [
+      "receipt"
+    ],
+    "source": ".plan/tickets/BUG-footer-truncation-can-silently-drop-blocker-entries-from-the.md",
+    "status": "done"
+  },
+  "BUG-GIWT-LEDGER-FOOTER-ENTRY-COUNT-DIFFERS-BETWEEN-WATCHER-AND-R": {
+    "hash": "ca61228",
+    "git_issue": "ca61228",
+    "extid": "BUG-GIWT-LEDGER-FOOTER-ENTRY-COUNT-DIFFERS-BETWEEN-WATCHER-AND-R",
+    "type": "BUG",
+    "title": "giwt ledger footer entry count differs between watcher and read paths",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "tags": [
+      "receipt",
+      "ledger",
+      "watcher"
+    ],
+    "source": ".plan/tickets/BUG-giwt-ledger-footer-entry-count-differs-between-watcher-and-r.md",
+    "status": "Not Started"
+  },
   "BUG-LEDGER-WATCHER-INCREMENTAL-READER-CAN-SKIP-A-RECORD-O": {
     "hash": "pending",
     "extid": "BUG-LEDGER-WATCHER-INCREMENTAL-READER-CAN-SKIP-A-RECORD-O",
@@ -74,6 +106,23 @@
     "source": ".plan/tickets/BUG-ledger-watcher-incremental-reader-can-skip-a-record-o.md",
     "status": "done"
   },
+  "BUG-LEDGER-WATCHER-PATH-IGNORES-THE-GIWT-TOML-PATHS-TREE-OVERRID": {
+    "hash": "f4d0db1",
+    "git_issue": "f4d0db1",
+    "extid": "BUG-LEDGER-WATCHER-PATH-IGNORES-THE-GIWT-TOML-PATHS-TREE-OVERRID",
+    "type": "BUG",
+    "title": "ledger watcher path ignores the giwt.toml paths tree override",
+    "label": "bug",
+    "priority": "low",
+    "epic": "",
+    "tags": [
+      "receipt",
+      "ledger",
+      "watcher"
+    ],
+    "source": ".plan/tickets/BUG-ledger-watcher-path-ignores-the-giwt-toml-paths-tree-overrid.md",
+    "status": "Not Started"
+  },
   "BUG-RECEIPT-CARRY-READ-MODIFY-WRITE-RACES-UNDER-CONCURRENT-SE": {
     "hash": "pending",
     "extid": "BUG-RECEIPT-CARRY-READ-MODIFY-WRITE-RACES-UNDER-CONCURRENT-SE",
@@ -87,6 +136,22 @@
       "concurrency"
     ],
     "source": ".plan/tickets/BUG-receipt-carry-read-modify-write-races-under-concurrent-se.md",
+    "status": "done"
+  },
+  "BUG-RECEIPT-CARRY-SILENTLY-DELETES-JOB-ENTRIES-WHOSE-FIRST-KEY-I": {
+    "hash": "4678662",
+    "git_issue": "4678662",
+    "extid": "BUG-RECEIPT-CARRY-SILENTLY-DELETES-JOB-ENTRIES-WHOSE-FIRST-KEY-I",
+    "type": "BUG",
+    "title": "receipt carry silently deletes job entries whose first key is quoted or dotted",
+    "label": "bug",
+    "priority": "high",
+    "epic": "",
+    "tags": [
+      "receipt",
+      "ledger"
+    ],
+    "source": ".plan/tickets/BUG-receipt-carry-silently-deletes-job-entries-whose-first-key-i.md",
     "status": "done"
   },
   "BUG-STALE-SESSION-ARTIFACTS-LINE-NEVER-CLEARS-WHEN-A-SESSIO": {
@@ -250,6 +315,19 @@
     ],
     "source": ".plan/tickets/INFRA-strip-agent-harness-session-env-vars-in-the-pre-commit-gate.md",
     "status": "done"
+  },
+  "TASK-BLOCK-SILENT-GIT-COMMIT-IDENTITY-OVERRIDES-IN-HARNESS-GUARD": {
+    "hash": "d439950",
+    "git_issue": "d439950",
+    "extid": "TASK-BLOCK-SILENT-GIT-COMMIT-IDENTITY-OVERRIDES-IN-HARNESS-GUARD",
+    "type": "TASK",
+    "title": "Block silent git commit identity overrides in harness guard",
+    "label": "task",
+    "priority": "high",
+    "epic": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-block-silent-git-commit-identity-overrides-in-harness-guard.md",
+    "status": "Not Started"
   },
   "TASK-OMP-SCRATCHPAD-AUDIT-AND-SESSION-ARTIFACTS": {
     "hash": "e39bd29",

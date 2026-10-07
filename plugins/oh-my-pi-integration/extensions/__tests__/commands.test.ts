@@ -124,8 +124,8 @@ describe("renderReceiptStatus", () => {
     );
     const lines = renderReceiptStatus(big);
     expect(lines[0]).toBe("[receipt n=0]");
-    expect(lines.at(-1)).toBe("…(truncated)");
-    expect(lines.length).toBeLessThanOrEqual(31);
+    expect(lines.at(-1)).toBe("…(12 more)"); // 28 of 40 entries kept
+    expect(lines.length).toBeLessThanOrEqual(30);
   });
 });
 
