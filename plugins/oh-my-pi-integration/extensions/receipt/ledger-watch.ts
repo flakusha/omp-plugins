@@ -32,6 +32,8 @@ export interface LedgerWatcher {
   stop(): void;
   onChange(cb: (batch: LedgerWatchRecord[], repo: string) => void): () => void;
   snapshot(): LedgerWatchRecord[];
+  /** Ledger paths being watched (same order as construction). */
+  readonly paths: readonly string[];
 }
 
 export interface LedgerWatchOptions {
@@ -168,6 +170,7 @@ export function createLedgerWatcher(
   }
 
   return {
+    paths: ledgerPaths.slice(),
     start(): void {
       if (running) return; // second start while running: no-op
       running = true;

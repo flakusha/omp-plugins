@@ -19,6 +19,7 @@
  */
 
 import { existsSync, readFileSync } from "node:fs";
+import { resolveGiwtConfig } from "../util/giwt-config";
 
 /** Ledger schema version this reader understands (v2). */
 const LEDGER_SCHEMA_VERSION = 2;
@@ -168,13 +169,12 @@ export function formatGiwtLedgerFooter(entries: GiwtLedgerEntry[]): string[] {
 }
 
 /**
- * Resolve giwt ledger path from session cwd. Returns undefined when giwt
- * is not configured (no giwt.toml, no .tmp/giwt dir).
+ * Resolve giwt ledger path from session cwd, honouring giwt.toml's
+ * `paths.tree` via resolveGiwtConfig — the same resolution carryReceipt
+ * reads, so the watcher can never disagree with the read path. Returns
+ * undefined when the ledger file does not exist.
  */
 export function resolveGiwtLedgerPath(cwd: string | undefined): string | undefined {
-  const root = cwd ?? process.cwd();
-  const treeDir = `${root}/tree`;
-  const ledgerPath = `${treeDir}/${GIWT_LEDGER_FILENAME}`;
-  if (existsSync(ledgerPath)) return ledgerPath;
-  return undefined;
+  const ledgerPath = resolveGiwtConfig(cwd).ledgerPath;
+  return existsSync(ledgerPath) ? ledgerPath : undefined;
 }

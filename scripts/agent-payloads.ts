@@ -27,6 +27,7 @@ export const AGENT_PAYLOADS: readonly [string, string][] = [
   ["extensions/receipt/receipt-parse.ts", "extensions/receipt/receipt-parse.ts"],
   ["extensions/receipt/receipt-carry.ts", "extensions/receipt/receipt-carry.ts"],
   ["extensions/receipt/giwt-bridge.ts", "extensions/receipt/giwt-bridge.ts"],
+  ["extensions/receipt/giwt-footer.ts", "extensions/receipt/giwt-footer.ts"],
   ["extensions/receipt/ledger-watch.ts", "extensions/receipt/ledger-watch.ts"],
   ["extensions/receipt/ledger-watch-core.ts", "extensions/receipt/ledger-watch-core.ts"],
   ["extensions/util/giwt-toml.ts", "extensions/util/giwt-toml.ts"],

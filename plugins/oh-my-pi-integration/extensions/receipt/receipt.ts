@@ -30,13 +30,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { CustomMessagePayload } from "@oh-my-pi/pi-coding-agent";
 import { resolveGiwtConfig } from "../util/giwt-config";
-import {
-  formatGiwtLedgerFooter,
-  type GiwtLedgerEntry,
-  MAX_LEDGER_ENTRIES,
-  readGiwtLedger,
-} from "./giwt-bridge";
-import { activeLedgerWatcher, type LedgerWatchRecord } from "./ledger-watch";
+import { readGiwtFooter } from "./giwt-footer";
 import { atomicWrite, carry } from "./receipt-carry";
 import { type CarryResult, RECEIPT_KEEP, RECEIPT_MAX_LINES } from "./receipt-doc";
 
@@ -186,38 +180,6 @@ function buildSourcesLabel(
 }
 
 /**
- * Map normalized watcher records to receipt entries, mirroring
- * readGiwtLedger's mapping exactly: GL-NN ids newest-first, v1-originated
- * records surface as state "observed" (the watcher normalized them on
- * read), summary from msg.
- */
-function mapWatchRecordsToEntries(records: LedgerWatchRecord[]): GiwtLedgerEntry[] {
-  // Same cap as readGiwtLedger: both render paths must agree on the footer's
-  // `…(N more)` marker for the same ledger. Records arrive newest-first.
-  return records.slice(0, MAX_LEDGER_ENTRIES).map((r, i) => ({
-    id: `GL-${String(i + 1).padStart(2, "0")}`,
-    table: "job" as const,
-    state: "observed" as const,
-    summary: r.msg,
-    ts: r.ts,
-    cmd: r.cmd,
-    branch: r.branch,
-    pid: r.pid,
-  }));
-}
-
-/** Read giwt's `.ledger.jsonl` if giwt is available; else empty. */
-function readGiwtFooter(treeDir: string, available: boolean): string[] {
-  if (!available) return [];
-  // Prefer the live watcher's cached snapshot (no per-turn re-read); fall
-  // back to the one-shot file read when no watcher is installed.
-  const snapshot = activeLedgerWatcher()?.snapshot();
-  const entries =
-    snapshot !== undefined ? mapWatchRecordsToEntries(snapshot) : readGiwtLedger(treeDir);
-  return formatGiwtLedgerFooter(entries);
-}
-
-/**
  * Carry the project receipt: read the resolved receipt.toml (omp dir from
  * giwt config, default `<cwd>/.omp`), apply chores, write back atomically,
  * and return the footer message injection for `before_agent_start`. Also
@@ -239,7 +201,11 @@ export async function carryReceipt(
   const tomlFooter = readAndCarryToml(giwtConfig.receiptPath, tmpWrites);
 
   // ── giwt ledger (append-only agent activity, read-only) ──────────
-  const giwtFooter = readGiwtFooter(giwtConfig.treeDir, giwtConfig.available);
+  const giwtFooter = readGiwtFooter(
+    giwtConfig.treeDir,
+    giwtConfig.ledgerPath,
+    giwtConfig.available,
+  );
 
   // ── Combine: TOML jobs first, giwt activity second ────────────────
   const combinedFooter = [...tomlFooter, ...giwtFooter];

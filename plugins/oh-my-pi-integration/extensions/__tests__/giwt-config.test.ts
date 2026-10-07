@@ -50,6 +50,7 @@ describe("resolveGiwtConfig", () => {
     const cfg = resolveGiwtConfig(dir);
     expect(cfg.available).toBe(true);
     expect(cfg.treeDir).toBe(join(dir, "custom-tree"));
+    expect(cfg.ledgerPath).toBe(join(dir, "custom-tree", ".ledger.jsonl"));
   });
 
   test("parses paths from giwt.toml", () => {

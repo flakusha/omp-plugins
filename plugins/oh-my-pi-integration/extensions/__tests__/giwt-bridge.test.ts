@@ -7,6 +7,7 @@ import {
   readGiwtLedger,
   resolveGiwtLedgerPath,
 } from "../receipt/giwt-bridge";
+import { resolveGiwtConfig } from "../util/giwt-config";
 
 const TMP = join(tmpdir(), `giwt-bridge-test-${process.pid}`);
 mkdirSync(TMP, { recursive: true });
@@ -259,5 +260,17 @@ describe("resolveGiwtLedgerPath", () => {
     mkdirSync(join(dir, "tree"), { recursive: true });
     writeFileSync(join(dir, "tree", ".ledger.jsonl"), '{"v":1}\n');
     expect(resolveGiwtLedgerPath(dir)).toBe(join(dir, "tree", ".ledger.jsonl"));
+  });
+
+  test("honours giwt.toml paths.tree over the default tree dir", () => {
+    const dir = join(TMP, "tree-override-path");
+    mkdirSync(join(dir, "custom-tree"), { recursive: true });
+    mkdirSync(join(dir, "tree"), { recursive: true });
+    writeFileSync(join(dir, "giwt.toml"), '[paths]\ntree = "custom-tree"\n');
+    writeFileSync(join(dir, "custom-tree", ".ledger.jsonl"), '{"v":1}\n');
+    // Stale decoy in the default tree dir must lose to the override.
+    writeFileSync(join(dir, "tree", ".ledger.jsonl"), '{"v":1}\n');
+    expect(resolveGiwtLedgerPath(dir)).toBe(join(dir, "custom-tree", ".ledger.jsonl"));
+    expect(resolveGiwtLedgerPath(dir)).toBe(resolveGiwtConfig(dir).ledgerPath);
   });
 });

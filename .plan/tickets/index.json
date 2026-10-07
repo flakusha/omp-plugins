@@ -89,7 +89,7 @@
       "watcher"
     ],
     "source": ".plan/tickets/BUG-giwt-ledger-footer-entry-count-differs-between-watcher-and-r.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "BUG-LEDGER-WATCHER-INCREMENTAL-READER-CAN-SKIP-A-RECORD-O": {
     "hash": "pending",
@@ -121,7 +121,7 @@
       "watcher"
     ],
     "source": ".plan/tickets/BUG-ledger-watcher-path-ignores-the-giwt-toml-paths-tree-overrid.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "BUG-RECEIPT-CARRY-READ-MODIFY-WRITE-RACES-UNDER-CONCURRENT-SE": {
     "hash": "pending",

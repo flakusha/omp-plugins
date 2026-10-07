@@ -13,6 +13,7 @@ import {
   stopDefaultLedgerWatcher,
 } from "../receipt/ledger-watch";
 import { carryReceipt } from "../receipt/receipt";
+import { resolveGiwtConfig } from "../util/giwt-config";
 
 const DEBOUNCE_MS = 40;
 const POLL_MS = 25;
@@ -331,6 +332,25 @@ describe("readGiwtFooter watcher integration", () => {
       stopDefaultLedgerWatcher();
     }
   });
+
+  test("carryReceipt ignores a watcher whose path differs from the session ledger", async () => {
+    // Watcher installed for repo A…
+    const a = makeGiwtTree();
+    writeFileSync(join(a, "tree", ".ledger.jsonl"), v1Line(1));
+    installDefaultLedgerWatcher(a);
+    try {
+      // …while the session cwd is repo B with its own ledger: the stale
+      // watcher's snapshot must not be served; B reads its own file.
+      const b = makeGiwtTree();
+      writeFileSync(join(b, "tree", ".ledger.jsonl"), v1Line(9));
+      const out = await carryReceipt(b, {});
+      expect(out).toBeDefined();
+      expect(out!.message.content).toContain("run: m9");
+      expect(out!.message.content).not.toContain("run: m1");
+    } finally {
+      stopDefaultLedgerWatcher();
+    }
+  });
 });
 
 describe("default watcher install", () => {
@@ -357,5 +377,28 @@ describe("default watcher install", () => {
       w?.stop();
     }
     expect(activeLedgerWatcher()).toBeUndefined();
+  });
+
+  test("watcher path equals resolveGiwtConfig ledgerPath under paths.tree override", () => {
+    stopDefaultLedgerWatcher();
+    const dir = mkdtempSync(join(tmpdir(), "omp-ledger-watch-"));
+    try {
+      mkdirSync(join(dir, "custom-tree"), { recursive: true });
+      mkdirSync(join(dir, ".tmp", "giwt"), { recursive: true });
+      writeFileSync(join(dir, "giwt.toml"), '[paths]\ntree = "custom-tree"\n');
+      writeFileSync(join(dir, "custom-tree", ".ledger.jsonl"), "");
+      const w = installDefaultLedgerWatcher(dir);
+      try {
+        expect(w).toBeDefined();
+        expect(w!.paths[0]).toBe(resolveGiwtConfig(dir).ledgerPath);
+        expect(w!.paths[0]).toBe(join(dir, "custom-tree", ".ledger.jsonl"));
+        expect(activeLedgerWatcher()).toBe(w);
+      } finally {
+        stopDefaultLedgerWatcher();
+        w?.stop();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
