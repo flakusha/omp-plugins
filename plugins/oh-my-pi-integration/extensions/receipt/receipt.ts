@@ -108,9 +108,11 @@ function readAndCarryToml(tomlPath: string, tmpWrites?: string[]): string[] {
     } catch {
       return []; // malformed beyond tolerance: fail open, never write
     }
-    // No TOML entries: no carry, no churn — preserve the original guard.
+    // No surviving TOML entries: no carry, no churn. Entry-based (not
+    // footer-based) so entries whose key syntax the parser cannot render are
+    // still counted — their carry stays observable instead of masked.
     // giwt ledger is checked below regardless.
-    if (result.footer.length <= 1) return [];
+    if (result.entryCount === 0) return [];
     try {
       atomicWrite(tomlPath, result.text);
     } catch {

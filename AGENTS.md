@@ -5,4 +5,4 @@ The oh-my-pi-integration plugin carries `<project>/.omp/receipt.toml` into every
 - Keep entries terse; the first key of each `[[job]]`/`[[issue]]` is its id.
 - `state` is `finished` (set the moment a job completes), `in progress` (default), or `postponed`; mark blockers with a `# Blocker` comment inside the entry.
 - Add new `[[job]]`/`[[issue]]` entries as work emerges.
-- Plugin chores each carry: bumps `n`, stamps finished jobs with `done_at`, drops finished jobs after 3 receipts, prunes empty entries. Fail-open — a malformed ledger means no footer and no write. Opt out per session with `PI_RECEIPT_DISABLE=1`.
+- Plugin chores each carry: bumps `n`, stamps finished jobs with `done_at`, drops finished jobs after 3 receipts, prunes only genuinely empty entries (entries with unrecognized key syntax are preserved, never deleted). Fail-open — a malformed ledger means no footer and no write. Opt out per session with `PI_RECEIPT_DISABLE=1`.

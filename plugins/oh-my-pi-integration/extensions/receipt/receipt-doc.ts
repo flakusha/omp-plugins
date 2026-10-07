@@ -28,6 +28,8 @@ export interface ReceiptEntry {
   doneAt?: number;
   /** A `# … Blocker …` comment inside the block. */
   blocker: boolean;
+  /** The block contains any `key = value`-shaped line, even one this parser rejects. */
+  sawKeyLine: boolean;
 }
 
 export interface ReceiptDoc {
@@ -51,12 +53,23 @@ export interface CarryResult {
   /** Footer body lines to carry; `[receipt n=…]` first; length 1 = no entries. */
   footer: string[];
   n: number;
+  /** Entries surviving this carry's chores (guards the no-churn path). */
+  entryCount: number;
 }
 
 const HEADER_RE = /^\s*\[\[(job|issue)\]\]\s*$/;
 const CARRIAGE_RE = /^\s*\[carriage\]\s*$/;
 const OTHER_TABLE_RE = /^\s*\[[^[]/;
-const KEY_RE = /^\s*([A-Za-z0-9_-]+)\s*=\s*(.*?)\s*$/;
+/** One TOML key segment: bare (`F-01`) or basic-string quoted (`"F-02"`). */
+const KEY_SEGMENT_SRC = '(?:[A-Za-z0-9_-]+|"(?:[^"\\\\]|\\\\.)*")';
+/** A `key = value` line: dotted key paths (quoted segments allowed), anchored. */
+const KEY_RE = new RegExp(
+  `^\\s*(${KEY_SEGMENT_SRC}(?:\\s*\\.\\s*${KEY_SEGMENT_SRC})*)\\s*=\\s*(.*?)\\s*$`,
+);
+/** Individual segments of a parsed key path (used to unquote each dotted part). */
+const KEY_SEGMENT_RE = new RegExp(KEY_SEGMENT_SRC, "g");
+/** A line that looks like `key = value` even when KEY_RE rejects its key syntax. */
+const KEYISH_LINE_RE = /^\s*[^#[\]]+?=/;
 const BASIC_STRING_RE = /^"((?:[^"\\]|\\.)*)"\s*$/;
 
 function isEntryTable(value: string | undefined): value is EntryTable {
@@ -68,6 +81,12 @@ function unquote(raw: string): string {
   const m = BASIC_STRING_RE.exec(raw);
   if (!m?.[1]) return raw;
   return m[1].replace(/\\(.)/g, "$1");
+}
+
+/** Normalize a parsed key path: unquote every dotted segment (`"F-02"` → `F-02`). */
+function normalizeKey(raw: string): string {
+  KEY_SEGMENT_RE.lastIndex = 0;
+  return [...raw.matchAll(KEY_SEGMENT_RE)].map((m) => unquote(m[0])).join(".");
 }
 
 /** Width guard for the artifacts footer line; the count always survives. */
@@ -104,7 +123,7 @@ function applyKeyLine(
 ): void {
   const kv = KEY_RE.exec(line);
   if (!kv?.[1]) return;
-  const key = kv[1];
+  const key = normalizeKey(kv[1]);
   const rawValue = kv[2] ?? "";
   if (inCarriage) {
     if (key === "n" && /^\d+$/.test(rawValue)) {
@@ -126,6 +145,17 @@ function applyKeyLine(
   else if (key === "done_at" && /^\d+$/.test(rawValue)) current.doneAt = Number(rawValue);
 }
 
+/** Matches a `# … Blocker …` comment line (case-insensitive). */
+const BLOCKER_LINE_RE = /(^|\s)#\s*blocker\b/i;
+
+/** Record body-line signals onto the current entry: blocker flag, block extent, key-line presence. */
+function applyBodyLine(current: ReceiptEntry | null, line: string, index: number): void {
+  if (!current) return;
+  if (BLOCKER_LINE_RE.test(line)) current.blocker = true;
+  if (line.trim() !== "") current.end = index;
+  if (KEYISH_LINE_RE.test(line)) current.sawKeyLine = true;
+}
+
 /** Parse receipt TOML text into a line-preserving doc model. Malformed input is tolerated. */
 export function parseReceipt(text: string): ReceiptDoc {
   const lines = text.split("\n");
@@ -144,7 +174,7 @@ export function parseReceipt(text: string): ReceiptDoc {
   for (const [index, line] of lines.entries()) {
     const header = HEADER_RE.exec(line);
     if (header && isEntryTable(header[1])) {
-      current = { table: header[1], start: index, end: index, blocker: false };
+      current = { table: header[1], start: index, end: index, blocker: false, sawKeyLine: false };
       doc.entries.push(current);
       inCarriage = false;
       continue;
@@ -161,8 +191,7 @@ export function parseReceipt(text: string): ReceiptDoc {
       current = null;
       continue;
     }
-    if (current && /(^|\s)#\s*blocker\b/i.test(line)) current.blocker = true;
-    if (current && line.trim() !== "") current.end = index;
+    applyBodyLine(current, line, index);
     applyKeyLine(doc, current, inCarriage, line, index);
   }
   return doc;
@@ -179,8 +208,9 @@ function renderEntry(doc: ReceiptDoc, entry: ReceiptEntry): string | null {
   for (const line of doc.lines.slice(entry.start + 1, entry.end + 1)) {
     const kv = KEY_RE.exec(line);
     if (!kv?.[1]) continue; // comments/blanks are context, not payload
-    if (kv[1] === "state" || kv[1] === "done_at") continue; // carried via the label
-    payload.push(`${kv[1]}: ${unquote(kv[2] ?? "")}`);
+    const key = normalizeKey(kv[1]);
+    if (key === "state" || key === "done_at") continue; // carried via the label
+    payload.push(`${key}: ${unquote(kv[2] ?? "")}`);
   }
   if (payload.length === 0) return null;
   const label =

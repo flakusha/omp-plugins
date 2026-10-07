@@ -45,9 +45,16 @@ function bumpCarriage(lines: string[], doc: ReceiptDoc, n: number): number {
 
 /** Decide a single entry's chore for this carry. */
 function choreFor(entry: ReceiptEntry, n: number, keep: number): "prune" | "stamp" | "keep" {
-  if (entry.firstKey === undefined) return "prune"; // empty block
+  if (entry.firstKey === undefined) {
+    // Only a genuinely empty block (no `key = value` line at all) is prunable;
+    // unrecognized key syntax is preserved — the parser tolerates it, so the
+    // write path must never treat it as data to drop. Blockers always survive.
+    return entry.sawKeyLine || entry.blocker ? "keep" : "prune";
+  }
   if (entry.table !== "job" || !isFinished(entry)) return "keep";
-  if (entry.doneAt === undefined) return "stamp";
+  // A done_at in the future (bogus hand-written value) is malformed: treat as
+  // unstamped so it is re-stamped at the current n and pruned on schedule.
+  if (entry.doneAt === undefined || entry.doneAt > n) return "stamp";
   return n - entry.doneAt >= keep ? "prune" : "keep";
 }
 
@@ -103,6 +110,9 @@ function shiftEntriesFrom(entries: ReceiptEntry[], from: number, delta: number):
   }
 }
 
+/** Matches an existing `done_at = …` line inside a block (stamp rewrite). */
+const DONE_AT_LINE_RE = /^\s*done_at\s*=/;
+
 /** Apply prune/stamp chores in descending line order so index math stays trivial. */
 function applyChores(doc: ReceiptDoc, n: number, keep: number): void {
   for (const entry of [...doc.entries].sort((a, b) => b.start - a.start)) {
@@ -110,7 +120,12 @@ function applyChores(doc: ReceiptDoc, n: number, keep: number): void {
     if (chore === "prune") {
       doc.lines.splice(entry.start, entry.end - entry.start + 1);
     } else if (chore === "stamp") {
-      doc.lines.splice(entry.end + 1, 0, `done_at = ${n}`);
+      // A bogus future done_at is re-stamped in place, never duplicated.
+      const doneLine = doc.lines.findIndex(
+        (line, i) => i > entry.start && i <= entry.end && DONE_AT_LINE_RE.test(line),
+      );
+      if (doneLine >= 0) doc.lines[doneLine] = `done_at = ${n}`;
+      else doc.lines.splice(entry.end + 1, 0, `done_at = ${n}`);
       entry.doneAt = n;
     }
   }
@@ -140,7 +155,8 @@ export function carry(text: string, keep = RECEIPT_KEEP, artifacts?: string[]): 
   // Chores mutate lines, so render from a fresh parse of the final text
   // instead of the stale (pre-splice) entry indices.
   const out = doc.lines.join("\n");
-  return { text: out, footer: renderFooter(parseReceipt(out)), n };
+  const finalDoc = parseReceipt(out);
+  return { text: out, footer: renderFooter(finalDoc), n, entryCount: finalDoc.entries.length };
 }
 
 /** Atomic text replace (tmp + rename). */

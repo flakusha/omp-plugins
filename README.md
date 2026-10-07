@@ -28,8 +28,10 @@ plugin can be installed directly with `omp plugin install`.
   carries the small TOML job ledger (`[[job]]` / `[[issue]]` entries with
   `state` fields) into the agent loop as an invisible footer, and applies
   chores: bumps the `[carriage] n` counter, stamps finished jobs with
-  `done_at`, prunes finished jobs after 3 receipts, and drops empty entries —
-  line-oriented, so comments and unknown keys survive. Each carry also
+  `done_at`, prunes finished jobs after 3 receipts, and drops only genuinely
+  empty entries — line-oriented, so comments and unknown keys survive (id keys
+  may be bare, quoted, or dotted; entries with unrecognized key syntax are
+  preserved, never deleted). Each carry also
   records a `session_artifacts = [...]` key listing paths written under
   `.tmp/` during the session (in-process write tracker), surfaced in the
   footer as a one-line `artifacts: N`. Fail-open throughout;

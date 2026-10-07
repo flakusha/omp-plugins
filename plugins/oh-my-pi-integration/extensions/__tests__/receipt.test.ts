@@ -157,6 +157,59 @@ describe("carry — chores", () => {
   });
 });
 
+describe("carry — unrecognized key syntax (fail-open)", () => {
+  test("quoted and dotted id keys survive the carry in the file AND the footer", () => {
+    const text =
+      '[[job]]\n  "F-02" = "quoted simple"\n\n[[job]]\n  feat.login = "dotted key"\n\n[[job]]\n  F-01 = "real job"\n';
+    const r = carry(text);
+    // file text: every block intact
+    expect(r.text).toContain('"F-02" = "quoted simple"');
+    expect(r.text).toContain('feat.login = "dotted key"');
+    expect(r.text).toContain('F-01 = "real job"');
+    // footer: quoted/dotted ids render like bare ones
+    expect(r.footer.join("\n")).toContain("F-02: quoted simple");
+    expect(r.footer.join("\n")).toContain("feat.login: dotted key");
+    expect(r.footer.join("\n")).toContain("F-01: real job");
+    expect(parseReceipt(r.text).entries.map((e) => e.firstKey)).toEqual([
+      "F-02",
+      "feat.login",
+      "F-01",
+    ]);
+  });
+
+  test("a receipt whose entries are all unrecognized-key loses no block", () => {
+    const text = "[[job]]\n  'odd key' = \"kept one\"\n\n[[job]]\n  'odd two' = \"kept two\"\n";
+    const r = carry(text);
+    expect(r.text).toContain("'odd key' = \"kept one\"");
+    expect(r.text).toContain("'odd two' = \"kept two\"");
+    expect(r.text.split("\n").filter((l) => l.trim() === "[[job]]")).toHaveLength(2);
+    expect(r.entryCount).toBe(2);
+  });
+
+  test("a blocker entry with an unrecognized key line is preserved, not pruned", () => {
+    const r = carry("[[job]]\n# Blocker: upstream down\n  '??' = \"stalled work\"\n");
+    expect(r.text).toContain("# Blocker: upstream down");
+    expect(r.text).toContain("stalled work");
+  });
+
+  test("genuinely empty blocks are still pruned", () => {
+    const r = carry("[[job]]\n[[issue]]\n");
+    expect(r.text).not.toContain("[[job]]");
+    expect(r.text).not.toContain("[[issue]]");
+    expect(r.entryCount).toBe(0);
+  });
+
+  test("a done_at beyond the current n is re-stamped in place and pruned on schedule", () => {
+    const r = carry('[[job]]\nF-01 = "done"\nstate = "finished"\ndone_at = 99\n');
+    expect(r.n).toBe(1);
+    expect(r.text).toContain("done_at = 1");
+    expect(r.text).not.toContain("done_at = 99");
+    let text = r.text;
+    for (let i = 0; i < RECEIPT_KEEP; i++) text = carry(text).text;
+    expect(text).not.toContain("F-01"); // clamped stamp → pruned after KEEP receipts
+  });
+});
+
 describe("renderFooter", () => {
   test("emits one compact line per carried entry with state labels", () => {
     const doc = parseReceipt(EXAMPLE);
@@ -216,6 +269,20 @@ describe("carryReceipt — IO wiring", () => {
     writeFileSync(join(cwd, ".omp", "receipt.toml"), text);
     expect(await carryReceipt(cwd, {})).toBeUndefined();
     expect(readFileSync(join(cwd, ".omp", "receipt.toml"), "utf8")).toBe(text);
+  });
+
+  test("all-unrecognized-key entries stay observable: carried and rewritten, never pruned", async () => {
+    const cwd = tempDir("receipt-weird-");
+    mkdirSync(join(cwd, ".omp"));
+    const text = "[[job]]\n  'odd key' = \"one\"\n";
+    writeFileSync(join(cwd, ".omp", "receipt.toml"), text);
+    const result = await carryReceipt(cwd, {});
+    // The old footer-length guard returned undefined here, hiding the carry;
+    // entry-based guard keeps it observable.
+    expect(result).toBeDefined();
+    const written = readFileSync(join(cwd, ".omp", "receipt.toml"), "utf8");
+    expect(written).toContain("'odd key' = \"one\""); // no block removed
+    expect(written).toContain("n = 1"); // the carry happened
   });
 
   test("carries giwt ledger alongside TOML receipt", async () => {
