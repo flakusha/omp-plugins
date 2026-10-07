@@ -102,7 +102,7 @@ const GIWT_LEDGER_FILENAME = ".ledger.jsonl";
 
 /**
  * Newest-entry cap shared by every render path: readGiwtLedger slices to it
- * and receipt.ts applies the same cap to the watcher snapshot, so both
+ * and giwt-footer.ts applies the same cap to the watcher snapshot, so both
  * render an identical `…(N more)` marker for the same ledger.
  */
 export const MAX_LEDGER_ENTRIES = 30;
