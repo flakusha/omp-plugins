@@ -6,19 +6,15 @@
  * parser never silently diverges from the advertised sugar set.
  */
 
+import { findWorkFlagSpecFor } from "./flags";
 import {
-  DIRECTIVE_FLAG_RE,
-  FAST_FLAG_RE,
   GROUP_KEYWORDS,
   isCanonicalListSugar,
   KIND_KEYWORDS,
   LIST_SUGAR_RE,
   LIST_SUGAR_SUFFIXES,
-  MAX_FLAG_RE,
   MODE_KEYWORDS,
-  PAGE_FLAG_RE,
   SCHEME_KEYWORDS,
-  SEARCH_FLAG_RE,
 } from "./keywords";
 import type { FindWorkArgs, WorkMode } from "./types";
 
@@ -73,61 +69,47 @@ const CANONICAL_LIST_SUGAR_HINT = LIST_SUGAR_SUFFIXES.map((s) => `list-${s}`).jo
  */
 /**
  * Handle one flag token (`-s`/`-m`/`-d`/`--search`/`--directive`/`--fast`/
- * `--max`/`--page`). Returns null when `token` is not a flag; otherwise the
- * consumed token count plus an optional error (value flags require a
- * non-empty value). A value flag consumes tokens until the next flag token,
- * so multi-word values need no quoting; flag values are raw text (keywords
- * inside are never applied).
+ * `--max`/`--page`), dispatched on the slot its spec fills — the same
+ * `findWorkFlagSpecFor` classifier tab completion resolves through.
+ * Returns null when `token` is not a flag; otherwise the consumed token
+ * count plus an optional error (value flags require a value).
  */
 
-/** `--max` / `--page`: positive-integer value flags. `null` when the token
- *  is neither; `error` set on a missing/invalid value. */
+function isFlagToken(token: string): boolean {
+  return findWorkFlagSpecFor(token) !== null;
+}
+
+/** `--max` / `--page`: positive-integer value flags; `error` set on a
+ *  missing or invalid value. */
 function applyCountFlag(
-  argv: string[],
-  index: number,
+  token: string,
+  raw: string,
+  slot: "max" | "page",
   args: FindWorkArgs,
-): { consumed: number; error?: string } | null {
-  const token = argv[index] ?? "";
-  const isMax = MAX_FLAG_RE.test(token);
-  const isPage = !isMax && PAGE_FLAG_RE.test(token);
-  if (!isMax && !isPage) return null;
-  const raw = argv[index + 1] ?? "";
+): { consumed: number; error?: string } {
   const n = /^\d+$/.test(raw) ? Number.parseInt(raw, 10) : 0;
   if (n <= 0) {
     return {
       consumed: raw === "" || raw.startsWith("-") ? 1 : 2,
-      error: `'${token}' requires a positive integer — e.g. ${isMax ? "--max 100" : "--page 20"}`,
+      error: `'${token}' requires a positive integer — e.g. ${
+        slot === "max" ? "--max 100" : "--page 20"
+      }`,
     };
   }
-  if (isMax) args.max = n;
-  else args.page = n;
+  args[slot] = n;
   return { consumed: 2 };
 }
 
-function isFlagToken(token: string): boolean {
-  return (
-    SEARCH_FLAG_RE.test(token) ||
-    DIRECTIVE_FLAG_RE.test(token) ||
-    FAST_FLAG_RE.test(token) ||
-    MAX_FLAG_RE.test(token) ||
-    PAGE_FLAG_RE.test(token)
-  );
-}
-
-function applyFlagToken(
+/** `-s` / `-m`/`-d`/`--directive`: text-value flags. Consumes tokens until
+ * the next flag token, so multi-word values need no quoting; flag values
+ * are raw text (keywords inside a value are never applied). */
+function applyTextFlag(
   argv: string[],
   index: number,
+  token: string,
+  slot: "search" | "directive",
   args: FindWorkArgs,
-): { consumed: number; error?: string } | null {
-  const token = argv[index] ?? "";
-  if (FAST_FLAG_RE.test(token)) {
-    args.fast = true;
-    return { consumed: 1 };
-  }
-  const count = applyCountFlag(argv, index, args);
-  if (count) return count;
-  const isSearch = SEARCH_FLAG_RE.test(token);
-  if (!isSearch && !DIRECTIVE_FLAG_RE.test(token)) return null;
+): { consumed: number; error?: string } {
   const value: string[] = [];
   let next = index + 1;
   while (next < argv.length && !isFlagToken(argv[next] ?? "")) {
@@ -138,13 +120,33 @@ function applyFlagToken(
     return {
       consumed: 1,
       error: `'${token}' requires a value — e.g. ${
-        isSearch ? "-s perf audit" : "-m fix the parser, tests first"
+        slot === "search" ? "-s perf audit" : "-m fix the parser, tests first"
       }`,
     };
   }
-  if (isSearch) args.search = value.join(" ");
-  else args.directive = value.join(" ");
+  args[slot] = value.join(" ");
   return { consumed: next - index };
+}
+
+function applyFlagToken(
+  argv: string[],
+  index: number,
+  args: FindWorkArgs,
+): { consumed: number; error?: string } | null {
+  const token = argv[index] ?? "";
+  const spec = findWorkFlagSpecFor(token);
+  if (!spec) return null;
+  switch (spec.slot) {
+    case "fast":
+      args.fast = true;
+      return { consumed: 1 };
+    case "max":
+    case "page":
+      return applyCountFlag(token, argv[index + 1] ?? "", spec.slot, args);
+    case "search":
+    case "directive":
+      return applyTextFlag(argv, index, token, spec.slot, args);
+  }
 }
 
 /**

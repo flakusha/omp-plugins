@@ -18,14 +18,20 @@ import {
   buildTierPriorityMap,
   classifyKind,
   classifyPriority,
+  DIRECTIVE_FLAG_RE,
   type DoctorCheck,
   detectLintTool,
   detectWorkSources,
   domainOf,
+  FAST_FLAG_RE,
+  FIND_WORK_SUGAR,
   fetchMergeTickets,
   fetchTickets,
   fetchToolTickets,
   filterTickets,
+  findWorkCompletionHints,
+  findWorkUsage,
+  GROUP_KEYWORDS,
   giwtLedgerTickets,
   giwtRunTickets,
   groupBatches,
@@ -34,10 +40,12 @@ import {
   hasKnip,
   hasTestScript,
   hasTodoSource,
+  KIND_KEYWORDS,
   kindFromReceiptId,
   labelTickets,
   letterLabel,
   MAX_TICKETS,
+  MODE_KEYWORDS,
   mapDoctorReport,
   parseBiomeOutput,
   parseBranchLines,
@@ -60,11 +68,25 @@ import {
   registerFindWork,
   renderList,
   renderTable,
+  SCHEME_KEYWORDS,
+  SEARCH_FLAG_RE,
   STATUS_DONE_RE,
   todoCommentText,
   todoTickets,
 } from "../commands/find-work";
-import { ARTIFACT_STALE_DAYS } from "../commands/find-work/keywords";
+import {
+  FIND_WORK_FLAG_SPECS,
+  FIND_WORK_FLAG_TOKENS,
+  FIND_WORK_HINTS,
+  type FindWorkFlagSlot,
+  findWorkFlagSpecFor,
+} from "../commands/find-work/flags";
+import {
+  ARTIFACT_STALE_DAYS,
+  LIST_SUGAR_SUFFIXES,
+  MAX_FLAG_RE,
+  PAGE_FLAG_RE,
+} from "../commands/find-work/keywords";
 import { readPlanLabels } from "../util/plan-frontmatter";
 
 type CommandHandler = (args: string, ctx: ExtensionCommandContext) => Promise<void>;
@@ -77,11 +99,29 @@ class FakePi {
   throwMatching: string[] = [];
   sentUserMessages: string[] = [];
 
-  registerCommand(name: string, opts: { description?: string; handler: CommandHandler }): void {
+  registerCommand(
+    name: string,
+    opts: {
+      description?: string;
+      getArgumentCompletions?: (
+        arg: string,
+      ) => Array<{ value: string; label: string; description?: string }>;
+      handler: CommandHandler;
+    },
+  ): void {
     this.commands.set(name, opts);
   }
 
-  commands = new Map<string, { description?: string; handler: CommandHandler }>();
+  commands = new Map<
+    string,
+    {
+      description?: string;
+      getArgumentCompletions?: (
+        arg: string,
+      ) => Array<{ value: string; label: string; description?: string }>;
+      handler: CommandHandler;
+    }
+  >();
 
   async exec(command: string, args: string[]): Promise<{ stdout?: string }> {
     this.execCalls.push({ command, args });
@@ -310,6 +350,234 @@ describe("parseFindWorkArgs", () => {
     expect(parseFindWorkArgs(["--max", "abc"]).error).toContain("requires a positive integer");
     expect(parseFindWorkArgs(["--page", "0"]).error).toContain("requires a positive integer");
     expect(parseFindWorkArgs(["--max", "-3"]).error).toContain("requires a positive integer");
+  });
+
+  test("flags are recognized after directive text starts", () => {
+    // Ground truth the completion model builds on: applyFlagToken runs
+    // before the directive check, so flags stay combinable mid-directive —
+    // while option keywords (scheme/group/kind/sugar) are swallowed as
+    // directive text from there on (completion stays silent in that region).
+    const { args, error } = parseFindWorkArgs(["fix", "the", "parser", "--page", "2", "--fast"]);
+    expect(error).toBeUndefined();
+    expect(args).toMatchObject({ query: "fix the parser", page: 2, fast: true });
+    expect(parseFindWorkArgs(["about", "hooks", "-m", "tests", "first"]).args).toMatchObject({
+      query: "about hooks",
+      directive: "tests first",
+    });
+  });
+});
+
+describe("/find-work argument completions", () => {
+  function completionsFn(): (
+    arg: string,
+  ) => Array<{ value: string; label: string; description?: string }> {
+    const pi = new FakePi();
+    registerFindWork(pi as unknown as ExtensionAPI);
+    const completions = pi.commands.get("find-work")?.getArgumentCompletions;
+    if (!completions) throw new Error("/find-work registered without getArgumentCompletions");
+    return completions;
+  }
+
+  test("is registered and previews the vocabulary on an empty prefix", () => {
+    const labels = completionsFn()("").map((item) => item.label);
+    expect(labels).toEqual(
+      expect.arrayContaining([
+        ...MODE_KEYWORDS,
+        "order",
+        "batches",
+        "bugs",
+        "-s",
+        "-m",
+        "-d",
+        "--fast",
+        "--max",
+        "--page",
+      ]),
+    );
+  });
+
+  test("filters suggestions by the partially typed token", () => {
+    expect(completionsFn()("--f").map((i) => i.label)).toEqual(["--fast"]);
+    expect(completionsFn()("-s").map((i) => i.label)).toEqual(["-s"]);
+    expect(completionsFn()("b").map((i) => i.label)).toEqual(["batches", "bugs"]);
+    expect(completionsFn()("list-b").map((i) => i.label)).toEqual(["list-batches", "list-bugs"]);
+    // `list` at token 0: the bare mode word plus the sugar extensions.
+    expect(completionsFn()("list").map((i) => i.label)).toEqual(["list", ...FIND_WORK_SUGAR]);
+  });
+
+  test("mode words complete only as the first token", () => {
+    // After the first token a mode word starts the directive (silence),
+    // and sugar extends `list-` without re-offering the bare mode word.
+    for (const mode of MODE_KEYWORDS) {
+      expect(completionsFn()(`bugs ${mode} `)).toEqual([]);
+    }
+    expect(completionsFn()("--fast li")).toEqual([]);
+    expect(completionsFn()("--fast list").map((i) => i.label)).toEqual([...FIND_WORK_SUGAR]);
+  });
+
+  test("silence while a flag value is pending (free text / integer)", () => {
+    expect(completionsFn()("-s ")).toEqual([]);
+    expect(completionsFn()("-s perf")).toEqual([]);
+    expect(completionsFn()("-m ")).toEqual([]);
+    expect(completionsFn()("-d fix")).toEqual([]);
+    expect(completionsFn()("--max ")).toEqual([]);
+    expect(completionsFn()("--max ab")).toEqual([]);
+    expect(completionsFn()("--page 2")).toEqual([]);
+  });
+
+  test("after a value lands, the option region completes keywords + still-available flags", () => {
+    // A landed value ends the value region — the cursor is back in the
+    // option region, so keywords stay suggestible alongside every flag
+    // whose slot is still empty (the -s slot is filled and retires --search).
+    expect(completionsFn()("-s perf ").map((i) => i.label)).toEqual([
+      ...LIST_SUGAR_SUFFIXES,
+      "-m",
+      "-d",
+      "--directive",
+      "--fast",
+      "--max",
+      "--page",
+    ]);
+    expect(completionsFn()("--max 5 ").map((i) => i.label)).toEqual([
+      ...LIST_SUGAR_SUFFIXES,
+      "-s",
+      "--search",
+      "-m",
+      "-d",
+      "--directive",
+      "--fast",
+      "--page",
+    ]);
+  });
+
+  test("consumed single-use flags are not re-suggested; keywords stay combinable", () => {
+    // Parser repeats never error (idempotent / last-wins) but add nothing,
+    // so a filled slot drops its tokens — aliases retire together (-s also
+    // retires --search). Option keywords still combine (kinds accumulate;
+    // scheme/group repeats are harmless), so they stay suggestible.
+    expect(completionsFn()("--fast ").map((i) => i.label)).not.toContain("--fast");
+    expect(completionsFn()("--fast --f")).toEqual([]);
+    expect(completionsFn()("--max 5 --ma")).toEqual([]);
+    expect(completionsFn()("-m do it --d")).toEqual([]);
+    expect(completionsFn()("bugs ").map((i) => i.label)).toEqual(
+      expect.arrayContaining(["features", "epics", "tasks", "batches", "letters", "--fast"]),
+    );
+  });
+
+  test("stops entirely in the free-text directive region", () => {
+    // The parser still accepts flags after directive text (see the
+    // parseFindWorkArgs tests), but completion stays silent so it never
+    // fights free typing — the /task convention.
+    expect(completionsFn()("fix the parser ")).toEqual([]);
+    expect(completionsFn()("fix the parser --pa")).toEqual([]);
+    expect(completionsFn()("ask propose a batch ")).toEqual([]);
+  });
+
+  test("usage errors silence completion", () => {
+    expect(completionsFn()("list-wat ")).toEqual([]);
+    expect(completionsFn()("--max abc ")).toEqual([]);
+  });
+
+  test("adapts items to the TUI contract: value replaces the argument region", () => {
+    expect(completionsFn()("--fa")).toEqual([
+      {
+        value: "--fast ",
+        label: "--fast",
+        description: "[flag] skip live tool findings (full repo check)",
+      },
+    ]);
+    expect(completionsFn()("bugs --fa").map((i) => i.value)).toEqual(["bugs --fast "]);
+  });
+
+  test("the wired hints accessor mirrors the static hint record", () => {
+    expect(findWorkCompletionHints()).toEqual(FIND_WORK_HINTS);
+  });
+
+  test("previews the input shape per token (FIND_WORK_HINTS coverage)", () => {
+    const fn = completionsFn();
+    for (const item of fn("")) expect(item.description).toBeDefined();
+    for (const item of fn("list-")) expect(item.description).toBeDefined();
+    const byLabel = new Map(fn("").map((i) => [i.label, i.description]));
+    expect(byLabel.get("-s")).toContain("<terms>");
+    expect(byLabel.get("--max")).toContain("<n>");
+    expect(byLabel.get("--page")).toContain("<n>");
+    expect(new Map(fn("list-").map((i) => [i.label, i.description])).get("list-bugs")).toContain(
+      "sugar",
+    );
+  });
+});
+
+describe("find-work completion vocabulary sync (drift guard)", () => {
+  test("flag specs cover exactly the parser's flag regexes, once each", () => {
+    const specRegexes = new Set(FIND_WORK_FLAG_SPECS.map((s) => s.re));
+    for (const re of [SEARCH_FLAG_RE, DIRECTIVE_FLAG_RE, FAST_FLAG_RE, MAX_FLAG_RE, PAGE_FLAG_RE]) {
+      expect(specRegexes.has(re)).toBe(true);
+    }
+    expect(specRegexes.size).toBe(5);
+  });
+
+  test("every spec token classifies to its own spec (disjoint regexes)", () => {
+    for (const spec of FIND_WORK_FLAG_SPECS) {
+      for (const token of spec.tokens) {
+        expect(findWorkFlagSpecFor(token)).toBe(spec);
+        expect(FIND_WORK_FLAG_TOKENS).toContain(token);
+      }
+    }
+    expect(findWorkFlagSpecFor("--bogus")).toBeNull();
+    expect(findWorkFlagSpecFor("bugs")).toBeNull();
+  });
+
+  test("every parser flag parses into its slot", () => {
+    const samples: Record<FindWorkFlagSlot, string[]> = {
+      search: ["perf"],
+      directive: ["tests", "first"],
+      fast: [],
+      max: ["100"],
+      page: ["20"],
+    };
+    for (const spec of FIND_WORK_FLAG_SPECS) {
+      for (const token of spec.tokens) {
+        const { args, error } = parseFindWorkArgs([token, ...samples[spec.slot]]);
+        expect(error).toBeUndefined();
+        expect(args[spec.slot]).toBeDefined();
+      }
+    }
+  });
+
+  test("every canonical sugar suffix is a bare parser keyword", () => {
+    for (const suffix of LIST_SUGAR_SUFFIXES) {
+      const isKeyword =
+        SCHEME_KEYWORDS[suffix] !== undefined ||
+        (GROUP_KEYWORDS as readonly string[]).includes(suffix) ||
+        KIND_KEYWORDS[suffix] !== undefined;
+      expect(isKeyword).toBe(true);
+      expect(parseFindWorkArgs([suffix]).error).toBeUndefined();
+    }
+  });
+
+  test("every completable token has exactly one hint", () => {
+    const vocab = [
+      ...MODE_KEYWORDS,
+      ...(LIST_SUGAR_SUFFIXES as readonly string[]),
+      ...FIND_WORK_SUGAR,
+      ...FIND_WORK_FLAG_TOKENS,
+    ];
+    for (const token of vocab) expect(typeof FIND_WORK_HINTS[token]).toBe("string");
+    expect(Object.keys(FIND_WORK_HINTS).length).toBe(vocab.length);
+  });
+
+  test("usage and command description document every flag and mode", () => {
+    const usage = findWorkUsage(detectWorkSources(tempDir("fw-vocsync-")));
+    const pi = new FakePi();
+    registerFindWork(pi as unknown as ExtensionAPI);
+    const description = pi.commands.get("find-work")?.description ?? "";
+    for (const surface of [usage, description]) {
+      for (const spec of FIND_WORK_FLAG_SPECS) {
+        expect(surface).toContain(spec.tokens[0]);
+      }
+      for (const mode of MODE_KEYWORDS) expect(surface).toContain(mode);
+      expect(surface).toContain("[directive...]");
+    }
   });
 });
 

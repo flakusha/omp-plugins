@@ -37,6 +37,12 @@
 
 // Pure classification.
 export { classifyKind, classifyPriority, domainOf, kindFromReceiptId } from "./find-work/classify";
+// Tab completions + command registration.
+export {
+  FIND_WORK_SUGAR,
+  findWorkCompletionHints,
+  findWorkCompletions,
+} from "./find-work/completions";
 export type { DoctorCheck } from "./find-work/doctor";
 // giwt doctor bridge + tool-cluster orchestration.
 export {
@@ -47,8 +53,7 @@ export {
 } from "./find-work/doctor";
 // Fetch orchestration across all sources.
 export { type FetchOpts, fetchTickets } from "./find-work/fetch";
-// Tab completions + command registration.
-export { FIND_WORK_SUGAR, findWorkCompletions, registerFindWork } from "./find-work/handler";
+export { registerFindWork } from "./find-work/handler";
 // Present pipeline (filter+demote+cap+render) — demoteUpstream is the
 // stable-partition that keeps upstream-blocked tickets visible but last.
 export { demoteUpstream, presentFindWork, runAsk } from "./find-work/handler-present";

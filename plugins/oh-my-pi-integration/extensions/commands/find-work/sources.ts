@@ -177,9 +177,10 @@ export function describeSources(sources: WorkSources): string {
 export function findWorkUsage(sources: WorkSources): string {
   return [
     "usage: /find-work [list|table|ask|orchestrate] [order|letters|priorities|types] [batches] " +
-      "[bugs|features|epics|tasks] [-s <search>] [-m|-d <directive>] [--fast] [directive...]",
+      "[bugs|features|epics|tasks] [-s <search>] [-m|-d <directive>] [--fast] [--max N] [--page N] [directive...]",
     "flags: -s fuzzy search over tags/candidates/connected items+epics (implies --fast); " +
-      "-m/-d user directive with approach recommendation; --fast skip live tool findings.",
+      "-m/-d user directive with approach recommendation; --fast skip live tool findings; " +
+      "--max N cap the ticket pool; --page N ask-dialog page size (positive integers).",
     `sources: ${describeSources(sources)}`,
     "orchestrate: auto-delegate items to parallel subagents grouped by domain.",
     "tool findings (lint/typecheck/tests/knip/jscpd) run live under a shared time budget; TODO comments, unmerged branches, and a dirty working tree (→ patch-review item, perf & bughunting) run live when detected.",
