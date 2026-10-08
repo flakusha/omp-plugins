@@ -35,6 +35,7 @@ MSG_FILE=${1:-""}
 
 # Identity policy + helpers shared with pre-commit (single definition).
 HOOK_DIR=$(cd "$(dirname "$0")" && pwd) || exit 1
+# shellcheck source=.githooks/identity-gate.sh
 . "$HOOK_DIR/identity-gate.sh" || exit 1
 
 # ── Reject hallucinated message shapes before any trailer processing —

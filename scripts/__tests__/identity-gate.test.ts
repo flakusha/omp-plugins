@@ -6,7 +6,7 @@
 // provided through GIT_CONFIG_GLOBAL pointing at a fixture file inside the
 // test process — test isolation, not a shell-command identity override.
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -459,5 +459,30 @@ describe("commit-msg trailer gate", () => {
     );
     expect(r.stdout).toContain("exit=1");
     expect(r.stderr).toContain("placeholder");
+  });
+});
+
+describe("commit-msg cross-repo drift pin", () => {
+  // The omp-plugins header claims giwt's commit-message tooling, its
+  // .githooks/commit-msg, and this copy "must not drift". Cosmetic drift
+  // (message prefix, temp-file suffix, header text) previously crept in
+  // undetected — pin whole-file byte-identity the same way giwt's
+  // generators.test.ts pins identity-gate.sh/gate-env.sh to canonical bytes.
+  const GIWT_COMMIT_MSG = join(
+    import.meta.dir,
+    "..",
+    "..",
+    "..",
+    "giwt",
+    ".githooks",
+    "commit-msg",
+  );
+
+  test("omp-plugins and giwt copies are byte-identical", () => {
+    expect(readFileSync(COMMIT_MSG, "utf8")).toBe(readFileSync(GIWT_COMMIT_MSG, "utf8"));
+  });
+
+  test("the reconciled copy carries the no-drift header claim", () => {
+    expect(readFileSync(COMMIT_MSG, "utf8")).toContain("the three must not drift");
   });
 });
