@@ -538,7 +538,9 @@ export function gitMutatingReason(cmd: string): string | undefined {
 //     the config read at an attacker-chosen file), and `GIT_COMMITTER_DATE`
 //     (aligned with the already-blocked `GIT_AUTHOR_DATE`)
 //   - identity patterns inside quoted payloads of history rewrites (`git
-//     rebase --exec '…'`, `git filter-branch --env-filter '…'`)
+//     rebase --exec '…'`, `git filter-branch --env-filter '…'`) — a payload
+//     of pure `--reset-author` amend carries no override pattern and stays
+//     allowed by design
 // `git commit --amend --reset-author` stays identity-allowed — it is the
 // sanctioned correction path (the separate git-mutating history gate still
 // owns plain `--amend`). Read-only git (`git log --author=<x>` filters,

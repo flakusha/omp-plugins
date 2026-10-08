@@ -15,7 +15,10 @@
 #   2. EXEMPTION: a line that contains any entry of ALLOWED_TRAILERS in
 #      .credentials.env (comma-separated substrings, case-insensitive,
 #      file resolved by walking up from the repo top) is kept verbatim.
-#      Use it for intentionally attributed assistant accounts.
+#      Use it for intentionally attributed assistant accounts. Consent
+#      applies to the trailer allowlist ONLY — commit-identity fabrication
+#      is never consentable (identity-gate.sh checks consent first for
+#      trailers, and keeps the identity fabrication check unconditional).
 #   3. Human Co-Authored-By lines never match the denylist and pass.
 #   4. A literal backslash-n / backslash-t sequence in the message is a
 #      hallucinated newline — REJECTED.

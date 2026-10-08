@@ -101,7 +101,11 @@ function callLib(
 const IDENT = `${CANON_NAME} <${CANON_EMAIL}> 1700000000 +0100`;
 
 describe("identity-gate.sh primitives", () => {
-  test("fabrication patterns catch agent placeholders only", async () => {
+  test("placeholder heuristic flags repo-less noreply and example shapes", async () => {
+    // Policy shapes, not identity claims: users.noreply addresses belong to
+    // real GitHub accounts, so this heuristic is deliberately redeemable —
+    // ALLOWED_TRAILERS consent keeps such TRAILERS (see the F1 precedence
+    // tests), while the commit identity itself is never consentable.
     for (const email of [
       "gate@example.com",
       "test@test.org",
@@ -174,6 +178,21 @@ describe("identity-gate.sh primitives", () => {
       "",
     );
     expect(empty.stdout).toContain("RC=1");
+  });
+
+  test("consent outranks the placeholder heuristic for trailers", async () => {
+    const vendor = "Co-Authored-By: Claude Sonnet <noreply@anthropic.com>";
+    const gh = "Co-authored-by: Alice <alice@users.noreply.github.com>";
+    const cases: Array<[string, string, number]> = [
+      [vendor, "anthropic.com", 0],
+      [vendor, "", 1],
+      [gh, "users.noreply.github.com", 0],
+      [gh, "", 1],
+    ];
+    for (const [line, allow, rc] of cases) {
+      const r = await callLib("identity_check_trailer", line, allow);
+      expect(r.stdout).toContain(`RC=${rc}`);
+    }
   });
 });
 
@@ -280,6 +299,33 @@ describe("identity_check_commit (pre-commit policy matrix)", () => {
     expect(r.stdout).toContain("exit=1");
     expect(r.stderr).toContain("placeholder");
   });
+
+  test("mismatch with only config-path overrides set reports them as suspects", async () => {
+    // A pure config redirect moves canonical and resolved identity together
+    // (both sides read the same stack), so a mismatch with GIT_CONFIG_GLOBAL/
+    // PARAMETERS as the only visible overrides means the actual leak was
+    // hook-invisible (e.g. a one-shot -c on the commit command). Stub `git
+    // var` to force that divergence and assert the diagnostic names the
+    // config-path suspects instead of claiming no override is visible.
+    const fx = makeFixture({ canonical: true });
+    const script = [
+      '. "$1"',
+      "git() {",
+      '  case "$*" in',
+      '    *"var GIT_AUTHOR_IDENT"*|*"var GIT_COMMITTER_IDENT"*)',
+      '      printf "Other Person <other@realcorp.io> 1700000000 +0100\\n" ;;',
+      "    *)",
+      '      command git "$@" ;;',
+      "  esac",
+      "}",
+      'identity_check_commit; printf "exit=%s\\n" "$?"',
+    ].join("\n");
+    const r = await runSh([IDENTITY_GATE_SH], script, fx.env, fx.dir);
+    expect(r.stdout).toContain("exit=1");
+    expect(r.stderr).toContain("config-path overrides");
+    expect(r.stderr).toContain("GIT_CONFIG_GLOBAL");
+    expect(r.stderr).not.toContain("GIT_AUTHOR_EMAIL");
+  });
 });
 
 describe("pre-commit Step 0 wiring", () => {
@@ -377,5 +423,41 @@ describe("commit-msg trailer gate", () => {
     const r = await runSh([COMMIT_MSG, msg], `"$@"`, fx.env, fx.dir);
     expect(r.code).toBe(1);
     expect(r.stderr).toContain("literal");
+  });
+
+  test("consent beats placeholder: users.noreply co-author kept with consent", async () => {
+    const fx = makeFixture({ canonical: true, creds: "users.noreply.github.com" });
+    const msg = writeMsg(fx, "feat: x\n\nCo-authored-by: Alice <alice@users.noreply.github.com>\n");
+    const r = await runSh([COMMIT_MSG, msg], `"$@"`, fx.env, fx.dir);
+    expect(r.code).toBe(0);
+    expect(r.stderr).toContain("kept consented trailer (ALLOWED_TRAILERS)");
+  });
+
+  test("same placeholder trailer without consent is refused", async () => {
+    const fx = makeFixture({ canonical: true, creds: "" });
+    const msg = writeMsg(fx, "feat: x\n\nCo-authored-by: Alice <alice@users.noreply.github.com>\n");
+    const r = await runSh([COMMIT_MSG, msg], `"$@"`, fx.env, fx.dir);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("placeholder identity");
+  });
+
+  test("consented vendor noreply trailer survives denylist and placeholder checks", async () => {
+    const fx = makeFixture({ canonical: true, creds: "noreply@anthropic.com" });
+    const msg = writeMsg(fx, "feat: x\n\nCo-Authored-By: Claude Sonnet <noreply@anthropic.com>\n");
+    const r = await runSh([COMMIT_MSG, msg], `"$@"`, fx.env, fx.dir);
+    expect(r.code).toBe(0);
+    expect(r.stderr).toContain("kept consented trailer (ALLOWED_TRAILERS)");
+  });
+
+  test("commit identity fabrication is never consentable", async () => {
+    const fx = makeFixture({ canonical: true, creds: "example.com" });
+    const r = await runSh(
+      [IDENTITY_GATE_SH],
+      `. "$1" && identity_check_commit; printf 'exit=%s\\n' "$?"`,
+      { ...fx.env, GIT_AUTHOR_NAME: "Gate Keeper", GIT_AUTHOR_EMAIL: "gate@example.com" },
+      fx.dir,
+    );
+    expect(r.stdout).toContain("exit=1");
+    expect(r.stderr).toContain("placeholder");
   });
 });
