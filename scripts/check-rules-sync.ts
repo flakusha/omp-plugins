@@ -71,6 +71,36 @@ export function scopeItemsOf(scopeRaw: string): string[] {
   return items;
 }
 
+/** Parse a condition field: JSON array of regex strings or a single regex string. */
+function parseConditionField(raw: string): string[] {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((x: unknown) => typeof x === "string") as string[];
+      }
+    } catch {
+      // Not valid JSON — treat as plain string
+    }
+  }
+  return [trimmed];
+}
+
+/** Condition validation: each pattern must compile as a valid regex. */
+function validateCondition(fileName: string, cond: string): string[] {
+  const failures: string[] = [];
+  const patterns = parseConditionField(cond);
+  for (const pattern of patterns) {
+    try {
+      new RegExp(pattern);
+    } catch (e) {
+      failures.push(`FAIL ${fileName}: condition does not compile as regex: ${(e as Error).message}`);
+    }
+  }
+  return failures;
+}
+
 /** All schema failures for one rule file, in the .sh's check order. */
 export function validateRule(fileName: string, text: string): string[] {
   const stem = fileName.slice(0, -".md".length);
@@ -84,7 +114,15 @@ export function validateRule(fileName: string, text: string): string[] {
     );
   }
   if (!fields.description) failures.push(`FAIL ${fileName}: missing description`);
-  if (!fields.condition) failures.push(`FAIL ${fileName}: missing condition`);
+  if (!fields.condition) {
+    failures.push(`FAIL ${fileName}: missing condition`);
+  } else {
+    failures.push(...validateCondition(fileName, fields.condition));
+  }
+  const postFm = text.replace(FRONTMATTER_RE, "").trim();
+  if (postFm.length === 0) {
+    failures.push(`FAIL ${fileName}: empty rule body after frontmatter`);
+  }
   const items = scopeItemsOf(fields.scope ?? "");
   if (items.length === 0) {
     failures.push(`FAIL ${fileName}: missing/empty scope`);

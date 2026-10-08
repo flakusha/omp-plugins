@@ -294,10 +294,10 @@ plugins/oh-my-pi-integration/
   package.json
 
 agent/
-  config.yml                  ← reference scaffold (uses setupVersion: 1)
+  config.yml                  ← reference scaffold (uses setupVersion: 2)
 
 profiles/
-  bytedance/agent/config.yml  ← per-profile config
+  glm/agent/config.yml        ← per-profile config (example)
 
 scripts/
   install.ts                  ← installer; current behavior is correct for

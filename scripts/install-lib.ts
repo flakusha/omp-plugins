@@ -194,6 +194,15 @@ export function parseArgs(
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] ?? "";
+    if (arg.startsWith("--target=")) {
+      const value = arg.slice("--target=".length);
+      if (value === "") {
+        throw new InstallerError("--target= requires a non-empty path", 1);
+      }
+      flags.target = value;
+      flags.targetExplicit = true;
+      continue;
+    }
     switch (arg) {
       case "--target": {
         const value = argv[i + 1];
@@ -370,7 +379,7 @@ function doWrite(ctx: InstallCtx, src: string, dst: string, rel: string, action:
 }
 
 // Replace a bundle-owned directory: move-aside then copy, ship runtime files only.
-function doReplaceDir(
+export function doReplaceDir(
   ctx: InstallCtx,
   src: string,
   dst: string,
@@ -390,7 +399,17 @@ function doReplaceDir(
     rmSync(`${dst}.bak`, { recursive: true, force: true });
     renameSync(dst, `${dst}.bak`);
   }
-  cpSync(src, dst, { recursive: true });
+  try {
+    cpSync(src, dst, { recursive: true });
+  } catch (e) {
+    // Roll back: remove the partial copy and restore the previous tree.
+    rmSync(dst, { recursive: true, force: true });
+    if (existsSync(`${dst}.bak`)) {
+      renameSync(`${dst}.bak`, dst);
+    }
+    throw e;
+  }
+  rmSync(`${dst}.bak`, { recursive: true, force: true });
   pruneShippedTree(dst);
   ctx.deps.out(`  + ${rel}/ (${action})`);
   return true;

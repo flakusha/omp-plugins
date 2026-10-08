@@ -20,6 +20,7 @@
 //   - env `OMP_CHECKS_ROOT` overrides the repo root (test fixture support).
 
 import {
+  type Dirent,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -30,6 +31,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
+import { AGENT_PAYLOADS } from "./agent-payloads";
 import { formatTimeoutMessage, spawnWithTimeout } from "./spawn-timeout";
 
 const REPO_ROOT = process.env.OMP_CHECKS_ROOT ?? join(import.meta.dir, "..");
@@ -141,6 +143,74 @@ function fail(message: string): number {
   return 1;
 }
 
+/** Collect .ts files from one directory, skipping __tests__ subdirs. */
+function collectTsFiles(dir: string, results: string[]): void {
+  let entries: Dirent[];
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const ent of entries) {
+    const full = join(dir, ent.name);
+    if (ent.isDirectory()) {
+      if (ent.name === "__tests__") continue;
+      collectTsFiles(full, results);
+    } else if (ent.isFile() && ent.name.endsWith(".ts")) {
+      results.push(full);
+    }
+  }
+}
+
+/** Walk a directory tree for .ts files, excluding __tests__ dirs. */
+function walkTsFiles(root: string): string[] {
+  const results: string[] = [];
+  collectTsFiles(root, results);
+  return results;
+}
+
+/**
+ * Verify AGENT_PAYLOADS completeness: every .ts source under the plugin's
+ * extensions/ tree must be listed, and every listed entry must point at an
+ * existing source file.
+ */
+export function checkPayloadCompleteness(root: string = REPO_ROOT): string[] {
+  const failures: string[] = [];
+  const pluginDir = join(root, "plugins", "oh-my-pi-integration");
+  const extDir = join(pluginDir, "extensions");
+  if (!existsSync(extDir)) {
+    return [`extensions/ directory not found at ${extDir}`];
+  }
+
+  const srcFiles = walkTsFiles(extDir).sort();
+  const listedSrcs = new Set(AGENT_PAYLOADS.map(([src]) => src));
+
+  // 1) Every source file must be listed in AGENT_PAYLOADS
+  for (const absPath of srcFiles) {
+    const rel = relative(pluginDir, absPath).replace(/\\/g, "/");
+    if (!listedSrcs.has(rel)) {
+      failures.push(`source file not in AGENT_PAYLOADS: ${rel}`);
+    }
+  }
+
+  // 2) Every listed entry must point at an existing source
+  for (const [src] of AGENT_PAYLOADS) {
+    const absPath = join(pluginDir, src);
+    if (!existsSync(absPath)) {
+      failures.push(`AGENT_PAYLOADS entry points at non-existent source: ${src}`);
+    }
+  }
+
+  return failures;
+}
+
+/** Returns an error message if AGENT_PAYLOADS is incomplete, or undefined if clean. */
+function checkPayloadCompletenessReport(): string | undefined {
+  const failures = checkPayloadCompleteness();
+  if (failures.length === 0) return undefined;
+  return `AGENT_PAYLOADS incomplete:\n      ${failures.join("\n      ")}`;
+}
+
 export async function main(): Promise<number> {
   const tmp = mkdtempSync(join(tmpdir(), "ship-check-"));
   try {
@@ -181,15 +251,22 @@ export async function main(): Promise<number> {
     const topsError = topLevelTsError(tops);
     if (topsError !== undefined) return fail(topsError);
 
-    // 4) every relative import in the shipped agent extensions tree resolves
-    //    on disk — one dangling module stops the whole entry at load
-    const dangling = unresolvedImports(instExt);
+    // 4) every relative import in the shipped trees resolves on disk —
+    //    one dangling module stops the whole entry at load. Check both the
+    //    agent/extensions payload and the full plugin package (which includes
+    //    hooks/pre/*.ts).
+    const dangling = [...unresolvedImports(instExt), ...unresolvedImports(instPkg)].sort();
     console.log(`    unresolved relative imports: ${dangling.length}`);
     if (dangling.length !== 0) {
       return fail(
-        `dangling relative import(s) in shipped agent extensions:\n      ${dangling.join("\n      ")}`,
+        `dangling relative import(s) in shipped trees:\n      ${dangling.join("\n      ")}`,
       );
     }
+
+    // 5) AGENT_PAYLOADS completeness — every source file must be listed,
+    //    every listed entry must exist
+    const payloadError = checkPayloadCompletenessReport();
+    if (payloadError !== undefined) return fail(payloadError);
 
     console.log("==> shipment check OK");
     return 0;
