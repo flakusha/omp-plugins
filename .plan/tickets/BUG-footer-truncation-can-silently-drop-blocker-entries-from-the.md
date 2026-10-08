@@ -4,7 +4,7 @@
 # BUG: footer truncation can silently drop blocker entries from the receipt
 
 **Status:** Done
-**Resolved:** 2026-10-07T22:07:00Z fix(receipt): 30-line budget enforced at combined-footer assembly with one shared TOML+giwt budget; blocker lines retained ahead of non-blockers; …(N more) marker counts dropped entries
+**Resolved:** 2026-10-07T22:07:00Z fix(receipt): 30-line budget enforced at combined-footer assembly with one shared TOML+giwt budget; blocker lines retained ahead of non-blockers; …(N more) marker counts dropped entries. Amended 2026-10-08: renderFooter reports its own drops to the join, so the marker counts entries cut by BOTH truncation layers; dropped nested markers fold into it, and section headers drop when no entry line of their section survives.
 **Priority:** medium
 **Effort:** Small
 **Tags:** receipt

@@ -19,11 +19,8 @@ import { resolveGiwtConfig, resolveReceiptPath } from "../../util/giwt-config";
 
 /** Render the ledger status for `/receipt` (no args): footer lines, bounded. */
 export function renderReceiptStatus(text: string): string[] {
-  const footer = renderFooter(parseReceipt(text));
-  if (footer.length > RECEIPT_MAX_LINES) {
-    return [...footer.slice(0, RECEIPT_MAX_LINES), "…(truncated)"];
-  }
-  return footer;
+  const { lines, dropped } = renderFooter(parseReceipt(text));
+  return dropped > 0 ? [...lines, `…(${dropped} more)`] : lines;
 }
 
 function receiptPath(cwd: string | undefined): string | undefined {

@@ -37,7 +37,9 @@ plugin can be installed directly with `omp plugin install`.
   footer as a one-line `artifacts: N`. The rendered footer is capped at 30
   lines under one shared budget across TOML entries and giwt activity lines:
   blocker-flagged entries are retained ahead of non-blockers when lines must
-  drop, and a `…(N more)` marker states how many entries were cut.
+  drop, section headers never survive without at least one entry of their
+  section, and a `…(N more)` marker counts every entry cut by either
+  truncation layer.
   Fail-open throughout; opt out with `PI_RECEIPT_DISABLE=1`.
 - **`/find-work` command** — discovers open work items across the receipt
   ledger, `.plan/` docs (labels read from YAML frontmatter `labels:`,

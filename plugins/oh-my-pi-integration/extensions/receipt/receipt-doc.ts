@@ -47,11 +47,19 @@ export interface ReceiptDoc {
   entries: ReceiptEntry[];
 }
 
+/** Rendered footer body: kept lines plus the count of entries the renderer cut. */
+export interface FooterRender {
+  /** Kept lines, `[receipt n=…]` header first. Never includes a marker line. */
+  lines: string[];
+  /** Entries this renderer dropped under its own cap (blocker-first policy). */
+  dropped: number;
+}
+
 export interface CarryResult {
   /** Updated document text (chores applied). */
   text: string;
-  /** Footer body lines to carry; `[receipt n=…]` first; length 1 = no entries. */
-  footer: string[];
+  /** Rendered footer to carry; the caller owns the `…(N more)` marker. */
+  footer: FooterRender;
   n: number;
   /** Entries surviving this carry's chores (guards the no-churn path). */
   entryCount: number;
@@ -134,12 +142,14 @@ function capEntryLines(
 }
 
 /**
- * Render the compact footer body lines, capped at RECEIPT_MAX_LINES.
- * Blocker entries are retained ahead of non-blocker entries when lines must
- * drop; a `…(N more)` marker states how many entries were cut. The artifacts
- * line stays the lowest-priority line: it is dropped first, never the jobs.
+ * Render the compact footer body lines. When entries alone overflow
+ * RECEIPT_MAX_LINES, blocker entries are retained ahead of non-blockers and
+ * the surplus is reported as `dropped` — the caller emits the single
+ * `…(N more)` marker, so the count survives any further truncation upstream.
+ * The artifacts line stays the lowest-priority line: it is dropped first,
+ * never the jobs.
  */
-export function renderFooter(doc: ReceiptDoc): string[] {
+export function renderFooter(doc: ReceiptDoc): FooterRender {
   const rendered: { line: string; blocker: boolean }[] = [];
   for (const entry of doc.entries) {
     const line = renderEntry(doc, entry);
@@ -148,10 +158,9 @@ export function renderFooter(doc: ReceiptDoc): string[] {
   const out: string[] = [`[receipt n=${doc.n}]`];
   if (1 + rendered.length > RECEIPT_MAX_LINES) {
     // Entry lines alone overflow the cap: keep blockers ahead of non-blockers
-    // and state how many entries were cut with a `…(N more)` marker.
+    // and report how many entries were cut; the caller adds the marker.
     const { lines, dropped } = capEntryLines(rendered, RECEIPT_MAX_LINES - 2);
-    out.push(...lines, `…(${dropped} more)`);
-    return out;
+    return { lines: [...out, ...lines], dropped };
   }
   out.push(...rendered.map((r) => r.line));
   // The artifacts line is the lowest-priority footer line: keep the whole
@@ -159,5 +168,5 @@ export function renderFooter(doc: ReceiptDoc): string[] {
   if (doc.sessionArtifacts.length > 0 && out.length + 1 <= RECEIPT_MAX_LINES) {
     out.push(renderArtifactsLine(doc.sessionArtifacts));
   }
-  return out;
+  return { lines: out, dropped: 0 };
 }

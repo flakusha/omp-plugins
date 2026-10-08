@@ -121,7 +121,7 @@ describe("carry — chores", () => {
     for (let i = 0; i < RECEIPT_KEEP + 3; i++) {
       const r = carry(text);
       text = r.text;
-      footers.push(r.footer.join("\n"));
+      footers.push(r.footer.lines.join("\n"));
     }
     // carried on receipts 1..3, pruned on receipt 4
     expect(footers[0]).toContain("F-01");
@@ -167,9 +167,9 @@ describe("carry — unrecognized key syntax (fail-open)", () => {
     expect(r.text).toContain('feat.login = "dotted key"');
     expect(r.text).toContain('F-01 = "real job"');
     // footer: quoted/dotted ids render like bare ones
-    expect(r.footer.join("\n")).toContain("F-02: quoted simple");
-    expect(r.footer.join("\n")).toContain("feat.login: dotted key");
-    expect(r.footer.join("\n")).toContain("F-01: real job");
+    expect(r.footer.lines.join("\n")).toContain("F-02: quoted simple");
+    expect(r.footer.lines.join("\n")).toContain("feat.login: dotted key");
+    expect(r.footer.lines.join("\n")).toContain("F-01: real job");
     expect(parseReceipt(r.text).entries.map((e) => e.firstKey)).toEqual([
       "F-02",
       "feat.login",
@@ -215,17 +215,20 @@ describe("renderFooter", () => {
     const doc = parseReceipt(EXAMPLE);
     doc.n = 7;
     const footer = renderFooter(doc);
-    expect(footer[0]).toBe("[receipt n=7]");
-    expect(footer).toContain("job finished F-01: feature: make the cicd happy");
-    expect(footer).toContain("job (in progress) F-02: improve database performance");
-    expect(footer).toContain("job (postponed) F-03: introduce e2e testing");
-    expect(footer).toContain("job (in progress) [blocker] B-00: access to live db was restricted");
-    expect(footer).toContain("issue tooling: failed to access report.json");
+    expect(footer.lines[0]).toBe("[receipt n=7]");
+    expect(footer.lines).toContain("job finished F-01: feature: make the cicd happy");
+    expect(footer.lines).toContain("job (in progress) F-02: improve database performance");
+    expect(footer.lines).toContain("job (postponed) F-03: introduce e2e testing");
+    expect(footer.lines).toContain(
+      "job (in progress) [blocker] B-00: access to live db was restricted",
+    );
+    expect(footer.lines).toContain("issue tooling: failed to access report.json");
+    expect(footer.dropped).toBe(0);
   });
 
   test("treats a missing state as in progress and skips empty blocks", () => {
     const footer = renderFooter(parseReceipt('[[job]]\nZ-9 = "bare job"\n[[issue]]\n'));
-    expect(footer).toEqual(["[receipt n=0]", "job (in progress) Z-9: bare job"]);
+    expect(footer.lines).toEqual(["[receipt n=0]", "job (in progress) Z-9: bare job"]);
   });
 });
 
@@ -237,19 +240,20 @@ describe("renderFooter — line cap", () => {
         : `[[job]]\nJ-${String(i).padStart(2, "0")} = "work ${i}"`,
     ).join("\n");
 
-  test("caps its own return length at RECEIPT_MAX_LINES with a counting marker", () => {
+  test("caps its own lines below the cap and reports the dropped entry count", () => {
     const footer = renderFooter(parseReceipt(manyJobs(40)));
     // Direct length assertion: a renderer regression is caught even if the
-    // caller still slices.
-    expect(footer.length).toBeLessThanOrEqual(RECEIPT_MAX_LINES);
-    expect(footer[footer.length - 1]).toBe("…(12 more)"); // 28 of 40 kept
+    // caller still slices. One line stays reserved for the caller's marker.
+    expect(footer.lines.length).toBeLessThanOrEqual(RECEIPT_MAX_LINES - 1);
+    expect(footer.dropped).toBe(12); // 28 of 40 kept
+    expect(footer.lines.at(-1)).not.toContain("…("); // no marker of its own
   });
 
   test("keeps a blocker entry that would fall past line 30", () => {
     const footer = renderFooter(parseReceipt(manyJobs(40, 37)));
-    expect(footer.length).toBeLessThanOrEqual(RECEIPT_MAX_LINES);
-    expect(footer).toContain("job (in progress) [blocker] J-37: work 37");
-    expect(footer).toContain("…(12 more)");
+    expect(footer.lines.length).toBeLessThanOrEqual(RECEIPT_MAX_LINES - 1);
+    expect(footer.lines).toContain("job (in progress) [blocker] J-37: work 37");
+    expect(footer.dropped).toBe(12);
   });
 });
 
@@ -338,6 +342,47 @@ describe("carryReceipt — IO wiring", () => {
     expect(content).toMatch(/…\(\d+ more\)/); // the drop is countable
     const lines = content.split("\n");
     expect(lines.length).toBeLessThanOrEqual(RECEIPT_MAX_LINES + 1); // intro + capped footer
+  });
+
+  test("double truncation: the marker counts entries dropped by both layers; no stranded headers", async () => {
+    // 40 TOML jobs force renderFooter's own cap (12 drops); the giwt lines
+    // then overflow the join budget (11 more drops). The final marker must
+    // count both layers, and `[giwt ledger]` must not survive alone.
+    const cwd = tempDir("receipt-double-trunc-");
+    mkdirSync(join(cwd, ".omp"));
+    const toml = Array.from(
+      { length: 40 },
+      (_, i) => `[[job]]\nD-${String(i).padStart(2, "0")} = "work ${i}"`,
+    ).join("\n");
+    writeFileSync(join(cwd, ".omp", "receipt.toml"), `${toml}\n`);
+    writeFileSync(join(cwd, "giwt.toml"), '[paths]\ntree = "tree"\n');
+    mkdirSync(join(cwd, "tree"), { recursive: true });
+    const ledger = `${Array.from({ length: 10 }, (_, i) =>
+      JSON.stringify({
+        v: 1,
+        ts: `2026-09-10T07:${String(i).padStart(2, "0")}:00Z`,
+        pid: 1,
+        cmd: "run",
+        branch: "fix",
+        msg: `giwt ${i}`,
+      }),
+    ).join("\n")}\n`;
+    writeFileSync(join(cwd, "tree", ".ledger.jsonl"), ledger);
+
+    const result = await carryReceipt(cwd, {});
+    const footerLines = (result?.message.content ?? "").split("\n").slice(1); // drop the intro
+    // (a) marker = 12 render drops + 11 join drops = all invisible entries
+    const marker = Number(/…\((\d+) more\)$/.exec(footerLines.at(-1) ?? "")?.[1] ?? -1);
+    expect(marker).toBe(23);
+    const visible = footerLines.filter(
+      (l) => l.startsWith("job ") || l.startsWith("issue ") || l.startsWith("  GL-"),
+    ).length;
+    expect(visible + marker).toBe(50); // 40 TOML + 10 giwt entries all accounted for
+    // (b) no section header without at least one entry line of its section
+    expect(footerLines).toContain("[receipt n=1]");
+    expect(footerLines).not.toContain("[giwt ledger]"); // all 10 of its lines dropped
+    // (c) total stays within the budget
+    expect(footerLines.length).toBeLessThanOrEqual(RECEIPT_MAX_LINES);
   });
 
   test("carries giwt ledger alongside TOML receipt", async () => {
@@ -495,14 +540,14 @@ describe("carry — session artifacts", () => {
   test("inserts the line under [carriage] when absent", () => {
     const r = carry('[[job]]\nX-1 = "thing"\n', RECEIPT_KEEP, [".tmp/a"]);
     expect(r.text).toContain('[carriage]\nn = 1\nsession_artifacts = [".tmp/a"]');
-    expect(r.footer.some((l) => l.startsWith("artifacts: 1"))).toBe(true);
+    expect(r.footer.lines.some((l) => l.startsWith("artifacts: 1"))).toBe(true);
   });
 
   test("round-trips: the inserted line is re-parsed and replaced, never duplicated", () => {
     const once = carry('[[job]]\nX-1 = "thing"\n', RECEIPT_KEEP, [".tmp/a", ".tmp/b"]);
     const twice = carry(once.text); // no new artifacts: line stays, footer keeps it
     expect(twice.text).toContain('session_artifacts = [".tmp/a", ".tmp/b"]');
-    expect(twice.footer.some((l) => l.startsWith("artifacts: 2"))).toBe(true);
+    expect(twice.footer.lines.some((l) => l.startsWith("artifacts: 2"))).toBe(true);
     const thrice = carry(twice.text, RECEIPT_KEEP, [".tmp/c"]);
     expect(thrice.text.match(/session_artifacts/g)).toHaveLength(1);
     expect(thrice.text).toContain('session_artifacts = [".tmp/c"]');
@@ -546,7 +591,7 @@ describe("carry — session artifacts", () => {
     const twice = carry(once.text, RECEIPT_KEEP, []);
     expect(twice.text).not.toContain("session_artifacts");
     expect(twice.text).not.toContain(".tmp/a");
-    expect(twice.footer.some((l) => l.startsWith("artifacts:"))).toBe(false);
+    expect(twice.footer.lines.some((l) => l.startsWith("artifacts:"))).toBe(false);
   });
 
   test("insertion lands on the real line even when chores prune blocks above", () => {
@@ -566,14 +611,14 @@ describe("renderFooter — session artifacts", () => {
       'session_artifacts = [".tmp/a", ".tmp/b", ".tmp/c"]\n\n[[job]]\nX-1 = "thing"\n',
     );
     const footer = renderFooter(doc);
-    expect(footer).toHaveLength(3);
-    expect(footer[2]).toBe("artifacts: 3 (.tmp/a, .tmp/b, .tmp/c)");
+    expect(footer.lines).toHaveLength(3);
+    expect(footer.lines[2]).toBe("artifacts: 3 (.tmp/a, .tmp/b, .tmp/c)");
   });
 
   test("truncates the path list to fit, keeping the count exact", () => {
     const paths = Array.from({ length: 40 }, (_, i) => `.tmp/very-long-artifact-name-${i}`);
     const doc = parseReceipt(`session_artifacts = [${paths.map((p) => `"${p}"`).join(", ")}]\n`);
-    const line = renderFooter(doc).find((l) => l.startsWith("artifacts:"));
+    const line = renderFooter(doc).lines.find((l) => l.startsWith("artifacts:"));
     expect(line?.startsWith("artifacts: 40 (")).toBe(true);
     expect(line?.endsWith(", …)")).toBe(true);
     expect((line ?? "").length).toBeLessThanOrEqual(120);
@@ -586,9 +631,9 @@ describe("renderFooter — session artifacts", () => {
     ).join("");
     const doc = parseReceipt(`session_artifacts = [".tmp/a"]\n${jobs}`);
     const footer = renderFooter(doc);
-    expect(footer).toHaveLength(RECEIPT_MAX_LINES);
-    expect(footer.some((l) => l.startsWith("artifacts:"))).toBe(false);
-    expect(footer.filter((l) => l.startsWith("job"))).toHaveLength(RECEIPT_MAX_LINES - 1);
+    expect(footer.lines).toHaveLength(RECEIPT_MAX_LINES);
+    expect(footer.lines.some((l) => l.startsWith("artifacts:"))).toBe(false);
+    expect(footer.lines.filter((l) => l.startsWith("job"))).toHaveLength(RECEIPT_MAX_LINES - 1);
   });
 
   test("keeps the artifacts line when it exactly fills the cap", () => {
@@ -598,8 +643,8 @@ describe("renderFooter — session artifacts", () => {
     ).join("");
     const doc = parseReceipt(`session_artifacts = [".tmp/a"]\n${jobs}`);
     const footer = renderFooter(doc);
-    expect(footer).toHaveLength(RECEIPT_MAX_LINES);
-    expect(footer[footer.length - 1]).toBe("artifacts: 1 (.tmp/a)");
+    expect(footer.lines).toHaveLength(RECEIPT_MAX_LINES);
+    expect(footer.lines[footer.lines.length - 1]).toBe("artifacts: 1 (.tmp/a)");
   });
 });
 
