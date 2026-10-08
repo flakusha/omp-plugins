@@ -1,9 +1,10 @@
 #!/bin/sh
-# Pre-commit hook for omp-plugins — typecheck + lint + full test gate.
+# Pre-commit hook for omp-plugins — identity gate + typecheck + lint + full test gate.
 #
 # The project gate pieces are all fast (tsc ~0.3s, bun test ~1s, biome ~0.1s),
 # so there is no staged-files-only fast path — the full gate IS the fast
-# path. Staged-file detection only decides whether the gate runs at all.
+# path. Staged-file detection only decides whether the file gates run at all;
+# the Step-0 identity gate is commit-wide and always runs.
 #
 # Install: sh .githooks/.install.sh
 #          (git config core.hooksPath .githooks && chmod +x .githooks/*)
@@ -25,6 +26,19 @@ cd "$REPO_TOP" || exit 1
 
 echo ""
 echo "=== omp-plugins pre-commit ==="
+echo ""
+
+# ── Step 0: commit-identity gate ─────────────────────────────────———
+# Commit-wide, so it runs even when no gateable files are staged. Policy and
+# verdict matrix live in identity-gate.sh (repo-canonical identity only).
+. "$HOOK_DIR/identity-gate.sh" || exit 1
+echo "--- Step 0: commit-identity gate ---"
+if identity_check_commit; then
+  green "PASS: identity"
+else
+  red "FAIL: identity"
+  exit 1
+fi
 echo ""
 
 # ── Get staged files (decides IF the gate runs, not WHAT it checks) ──

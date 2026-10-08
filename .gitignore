@@ -99,6 +99,7 @@ dist
 !.githooks/pre-commit
 !.githooks/commit-msg
 !.githooks/gate-env.sh
+!.githooks/identity-gate.sh
 # Bundle (omp-plugins)
 bun.lockb
 pack/dist/
