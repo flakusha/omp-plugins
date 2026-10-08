@@ -1,7 +1,7 @@
 ---
 name: git-config-blocklist
-description: "When `git config` mutation is blocked (set/unset/edit/--add/--unset/rename-section/legacy key-value writes): persistent config changes are strictly prohibited for all agents and subagents; reads stay allowed; one-shot `git -c key=value` is the sanctioned override; persistent changes need the user (ask)"
-condition: ["git\\s+config\\s|git config (set|unset|edit|mutation|write|block)|persistent config (write|change|mutation)"]
+description: "When `git config` mutation is blocked (set/unset/edit/--add/--unset/rename-section/legacy key-value writes) or commit-identity env is blocked (GIT_AUTHOR_*/GIT_COMMITTER_*/EMAIL/GIT_CONFIG_*): persistent config changes and identity overrides are strictly prohibited for all agents and subagents; the repo-local identity is canonical; reads stay allowed; one-shot `git -c key=value` is the sanctioned override; persistent changes need the user (ask)"
+condition: ["git\\s+config\\s|git config (set|unset|edit|mutation|write|block)|persistent config (write|change|mutation)", "commit identity|GIT_AUTHOR_|GIT_COMMITTER_|reset-author|--author=|co-authored-by"]
 scope: ["text", "thinking"]
 ---
 
@@ -9,10 +9,19 @@ Persistent `git config` mutation is strictly prohibited for all agents and subag
 
 BLOCKED (verified): `git config <key> <value>` (legacy two-positional write), `git config set/unset/edit <…>` (git >= 2.46 subcommands), `--add`, `--replace-all`, `--unset`, `--unset-all`, `--remove-section`, `--rename-section`, `--edit`/`-e`, any `--global`/`--system`/`--local`/`--worktree`/`-f <file>`/`--file <file>`/`--blob <blob>` scope combined with a write. Evasion/chain forms (`cd x && git config …`, `git -C x config …`, `bash -c "git config …"`, `command`/`builtin`/`/usr/bin/git`) are blocked by `harness-evasion-guard`.
 
-ALLOWED (reads): `git config --get <key>`, `--get-all`, `--get-regexp <re>`, `--list`/`-l`, `git config get/list <…>` (>= 2.46), single-positional `git config <key>`.
+ALLOWED (reads): `git config --get <key>`, `--get-all <key>`, `--get-regexp <re>`, `--list`/`-l`, `git config get/list <…>` (>= 2.46), single-positional `git config <key>` — including with redirects (`git config --get-all user.name 2>/dev/null`, `git config --list > .tmp/cfg.txt`).
+
+## Commit identity (same block family)
+
+The repo-local `user.name`/`user.email` is the CANONICAL commit identity. Attribution policy: the repo-configured identity only — agent attribution lives in the receipt/ledger, never in git metadata (no `"(Agent)"` name variants; none exist in repo history).
+
+BLOCKED (verified): `git commit --author=…`; inline and `export`-wrapped `GIT_AUTHOR_NAME/EMAIL/DATE`, `GIT_COMMITTER_NAME/EMAIL/DATE`; `EMAIL=…` on a git reach; the env config-injection family `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_<n>`/`GIT_CONFIG_VALUE_<n>`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_SYSTEM=<file>`; `git -c user.name=…`/`user.email=…`; identity payloads inside quoted `git rebase --exec '…'` / `git filter-branch --env-filter '…'`; the same overrides through the MCP `ctx_shell`/`ctx_execute` tools (command and `env:` parameter). Writing `.git/config`/`.git/config.lock` via the `write`/`edit` tools or shell redirect/`tee` is blocked outright — persistent config is the user's, never an in-place metadata rewrite.
+
+The `.githooks` identity gate re-checks the RESOLVED identity at commit time: pre-commit compares `git var GIT_AUTHOR_IDENT`/`GIT_COMMITTER_IDENT` against `git config --get user.name`/`user.email` (repo-local wins by normal scoping; no global reads, no config writes anywhere), commit-msg requires every `Co-authored-by:` email to match the canonical identity (or `ALLOWED_TRAILERS` consent) and rejects placeholder identities (`@example.com`, `@users.noreply.*`, `test@…`) even without a configured canonical. Unconfigured repos WARN, never fail.
 
 SANCTIONED:
-- One-shot override: `git -c key=value <command>` — git's own flag, not persisted, allowed.
+- One-shot override: `git -c key=value <command>` (non-identity keys) — git's own flag, not persisted, allowed.
+- Identity correction of an already-made commit: `git commit --amend --reset-author --no-edit` AFTER clearing the leaking env — run by the user; agents ask (plain `--amend` is history-rewrite-gated).
 - Persistent change: needs the user (ask). State the exact key/value/scope and stop; the user runs it or authorizes explicitly. Bootstrap scripts that write config (e.g. `.githooks/.install.sh` → `core.hooksPath`) are user-run setup, not agent work.
 
 NEVER EVADE: quoted-token forms, chain prefixes, wrapper prefixes — the guard segments and normalizes; retrying shapes re-fires. A block on a legitimately needed persistent setting is an ASK, not a workaround (see `harness-tooling-discipline`).

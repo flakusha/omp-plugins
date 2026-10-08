@@ -109,11 +109,17 @@ const GIT_BRANCH_BLOCK =
 // `-e`/`-E` are reserved for the mutation branch, never consumed as flags.
 // Accepted tradeoffs (errs closed): `git config --get <name> <value-pattern>`
 // (read with two positionals) matches the legacy-write shape; a key literally
-// starting `get`/`list` is excluded from the legacy-write branch.
+// starting `get`/`list` is excluded from the legacy-write branch. Redirect
+// tokens (`2>/dev/null`, `>&1`, a leading `>`) are shell syntax, not git
+// positionals — either positional rejects any `>`-bearing token, so
+// documented reads with redirection
+// (`git -C d config --get-all user.name 2>/dev/null`,
+// `git config --list > .tmp/cfg.txt`) no longer misread as the legacy
+// two-positional write.
 const GIT_CONFIG_FLAGS =
   "(?:(?:-{1,2}(?:f|file|blob|type|fixed-value)\\b(?:\"[^\"]*\"|'[^']*'|\\s+(?:\"[^\"]*\"|'[^']*'|[^\\s]+))?|-(?![eE]\\b)[a-zA-Z][\\w-]*|--[\\w-]+(?:=[^\\s]+)?)\\s+)*";
 const GIT_CONFIG_MUTATION =
-  "(?:(?:set|unset|edit|rename-section|remove-section)\\b|--add\\b|--replace-all\\b|--unset\\b|--unset-all\\b|--remove-section\\b|--rename-section\\b|--edit\\b|-e\\b|(?!(?:get|list)\\b)[^\\s-][^\\s]*\\s+(?!-)(?:[^\\s\"']+|\"[^\"]*\"|'[^']*'))";
+  "(?:(?:set|unset|edit|rename-section|remove-section)\\b|--add\\b|--replace-all\\b|--unset\\b|--unset-all\\b|--remove-section\\b|--rename-section\\b|--edit\\b|-e\\b|(?!(?:get|list)\\b)(?![^\\s\"'>]*>)[^\\s-][^\\s]*\\s+(?!-)(?![^\\s\"'>]*>)(?:[^\\s\"']+|\"[^\"]*\"|'[^']*'))";
 const GIT_MUTATING_SUB =
   "push\\b" +
   "|stash\\b(?!\\s+(?:push\\b(?:\\s+--\\s+\\S|\\s+--include-untracked\\b)|list\\b|show\\b))" +
@@ -520,20 +526,36 @@ export function gitMutatingReason(cmd: string): string | undefined {
 //
 // Authorship is not a tool-level convenience: a silent `--author`/env/`-c`
 // override forges attribution (the loop-lore incident: 26 `dev` commits landed
-// as `gate <gate@example.com>`). The three shapes below rewrite the commit
-// identity for the invocation and are blocked on every evasion reach. Read-only
-// git (`git log --author=<x>` filters, `git config --get user.name`) stays
-// allowed.
+// as `gate <gate@example.com>`). The shapes below rewrite the commit identity
+// for the invocation and are blocked on every evasion reach:
+//   - `git commit --author=…` (option anywhere in the commit argv)
+//   - leading identity env, including through `export` (`export FOO=x && git
+//     commit` persists FOO into the session shell, poisoning later commits)
+//   - `git -c user.name=…/user.email=…`
+//   - the env config-injection family: `EMAIL` (honoured when user.email is
+//     unset), `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_<n>`/`GIT_CONFIG_VALUE_<n>`,
+//     `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_GLOBAL`/`GIT_CONFIG_SYSTEM` (point
+//     the config read at an attacker-chosen file), and `GIT_COMMITTER_DATE`
+//     (aligned with the already-blocked `GIT_AUTHOR_DATE`)
+//   - identity patterns inside quoted payloads of history rewrites (`git
+//     rebase --exec '…'`, `git filter-branch --env-filter '…'`)
+// `git commit --amend --reset-author` stays identity-allowed — it is the
+// sanctioned correction path (the separate git-mutating history gate still
+// owns plain `--amend`). Read-only git (`git log --author=<x>` filters,
+// `git config --get user.name`) stays allowed. The .githooks identity gate
+// (pre-commit/commit-msg) re-checks the RESOLVED identity at commit time —
+// this guard stops the tool call, the hooks stop the commit.
 
 export const IDENTITY_OVERRIDE_REASON =
-  "git commit identity override (`--author`, `GIT_AUTHOR_*`/`GIT_COMMITTER_*` env, or " +
+  "git commit identity override (`--author`, `GIT_AUTHOR_*`/`GIT_COMMITTER_*`/`EMAIL`/`GIT_CONFIG_*` env, or " +
   "`git -c user.name|user.email`) silently rewrites authorship/attribution. Identity overrides " +
   "require the user's explicit consent — state the exact author/email and stop; do not silently " +
   "rewrite authorship.";
 
 const IDENTITY_OVERRIDE_FIX =
   "commit with the repo-configured identity; if a different author is genuinely required, ask the " +
-  "user (state the exact name/email) — do not silently rewrite authorship.";
+  "user (state the exact name/email) — do not silently rewrite authorship. Correcting an " +
+  "already-made commit is `git commit --amend --reset-author --no-edit`, run by the user (agents: ask).";
 
 /** Env vars that set the commit author/committer for the invocation. */
 const IDENTITY_ENV_KEYS: Record<string, true> = {
@@ -542,11 +564,26 @@ const IDENTITY_ENV_KEYS: Record<string, true> = {
   GIT_AUTHOR_DATE: true,
   GIT_COMMITTER_NAME: true,
   GIT_COMMITTER_EMAIL: true,
+  GIT_COMMITTER_DATE: true,
+  GIT_CONFIG_COUNT: true,
+  GIT_CONFIG_PARAMETERS: true,
+  GIT_CONFIG_GLOBAL: true,
+  GIT_CONFIG_SYSTEM: true,
 };
+/** Generic-name env keys that are identity overrides only on a git reach. */
+const IDENTITY_ENV_GIT_ONLY_KEYS: Record<string, true> = { EMAIL: true };
 /** Git config keys that rewrite the commit identity. */
 const IDENTITY_CONFIG_KEY_RE = /^user\.(?:name|email)=/;
-/** Leading wrappers skipped before an inline env assignment. */
-const IDENTITY_ENV_WRAPPER_RE = /^(?:sudo|env|nohup|command|builtin)$/;
+/** Leading wrappers skipped before an inline env assignment (`export` persists). */
+const IDENTITY_ENV_WRAPPER_RE = /^(?:sudo|env|nohup|command|builtin|export)$/;
+
+/**
+ * Whether `key` rewrites commit identity beyond the fixed IDENTITY_ENV_KEYS
+ * map: the config-index triple (`GIT_CONFIG_KEY_0`/`GIT_CONFIG_VALUE_0`…).
+ */
+function isIdentityEnvKey(key: string): boolean {
+  return IDENTITY_ENV_KEYS[key] === true || /^GIT_CONFIG_(?:KEY|VALUE)_\d+$/.test(key);
+}
 
 /** Shape 1: `git commit … --author[=| ]…` (option anywhere in the commit argv). */
 function commitAuthorOverride(tokens: string[]): string | undefined {
@@ -558,14 +595,17 @@ function commitAuthorOverride(tokens: string[]): string | undefined {
   return rest.slice(commitIdx + 1).find((t) => t === "--author" || t.startsWith("--author="));
 }
 
-/** Shape 2: leading `GIT_AUTHOR_*`/`GIT_COMMITTER_*` env assignment. */
-function identityEnvOverride(tokens: string[]): string | undefined {
+/** Shape 2: leading `GIT_AUTHOR_*`/`GIT_COMMITTER_*`/config-index env assignment. */
+function identityEnvOverride(tokens: string[], gitPresent: boolean): string | undefined {
   for (const tok of tokens) {
     if (IDENTITY_ENV_WRAPPER_RE.test(tok) || tok.startsWith("-")) continue;
     const eq = tok.indexOf("=");
     if (eq <= 0) return undefined; // first real command token — no assignment prefix
     const key = tok.slice(0, eq);
-    if (IDENTITY_ENV_KEYS[key] === true) return key;
+    if (isIdentityEnvKey(key)) return key;
+    // EMAIL is a generic variable name honoured by non-git tools too — it is
+    // an identity override only when the segment actually invokes git.
+    if (IDENTITY_ENV_GIT_ONLY_KEYS[key] === true && gitPresent) return key;
   }
   return undefined;
 }
@@ -589,11 +629,42 @@ function identityConfigOverride(tokens: string[]): string | undefined {
   return undefined;
 }
 
+/**
+ * Quoted payload flags whose value is shell code git will run later — one
+ * atomic token to the outer tokenizers, so the leading-env and `-c` detectors
+ * never see the inner assignment. `--exec` belongs to `git rebase`; the
+ * four `-filter` flags to `git filter-branch`.
+ */
+const IDENTITY_PAYLOAD_RE =
+  /(?:--exec|--env-filter|--msg-filter|--tree-filter|--index-filter)\s+(?:'([^']*)'|"([^"]*)"|(\S+))/g;
+
+/**
+ * Identity overrides smuggled inside those payloads (`git rebase --exec
+ * 'GIT_AUTHOR_NAME=x git commit --amend'`). Gated on a git rebase /
+ * filter-branch reach so `echo --exec 'GIT_AUTHOR_NAME=x'` stays benign.
+ */
+function identityPayloadOverride(seg: string): { matched: string } | undefined {
+  const reach =
+    (/\bgit\b[^\n]*\brebase\b/.test(seg) && /--exec\b/.test(seg)) ||
+    (/\bgit\b[^\n]*\bfilter-branch\b/.test(seg) && /--(?:env|msg|tree|index)-filter\b/.test(seg));
+  if (!reach) return undefined;
+  IDENTITY_PAYLOAD_RE.lastIndex = 0;
+  for (const m of seg.matchAll(IDENTITY_PAYLOAD_RE)) {
+    const flag = (m[0].match(/^\S+/) ?? [""])[0] ?? "";
+    const payload = m[1] ?? m[2] ?? m[3] ?? "";
+    if (payload && identityOverrideForSegment(payload)) {
+      return { matched: `${flag} '${payload}'` };
+    }
+  }
+  return undefined;
+}
+
 /** First identity-override shape present in one segment, or undefined. */
 function identityOverrideForSegment(seg: string): { matched: string } | undefined {
   const tokens = words(seg);
   if (tokens.length === 0) return undefined;
-  const envKey = identityEnvOverride(tokens);
+  const gitPresent = tokens.some((t) => t === "git" || t.endsWith("/git"));
+  const envKey = identityEnvOverride(tokens, gitPresent);
   if (envKey) return { matched: `${envKey}=` };
   const author = commitAuthorOverride(tokens);
   if (author) return { matched: author };
@@ -612,6 +683,10 @@ export function identityOverrideReason(cmd: string): string | undefined {
     const hit = identityOverrideForSegment(seg);
     if (hit) {
       return withEvidence(IDENTITY_OVERRIDE_REASON, hit.matched, seg, IDENTITY_OVERRIDE_FIX);
+    }
+    const payload = identityPayloadOverride(seg);
+    if (payload) {
+      return withEvidence(IDENTITY_OVERRIDE_REASON, payload.matched, seg, IDENTITY_OVERRIDE_FIX);
     }
   }
   return undefined;
@@ -846,6 +921,26 @@ export const WRITE_TARGET_REASON =
   "bash writes outside the project root are blocked — scratch files belong in an in-root `.tmp/` dir; " +
   "for existing out-of-root files use the native `edit` tool, for installs the project installer.";
 
+export const GIT_META_WRITE_REASON =
+  "writing `.git/config` (or its lock) from agent flows is blocked — persistent git config is the " +
+  "user's to change (ask); the repo-local identity is canonical and the pre-commit identity gate " +
+  "verifies it at commit time.";
+
+const GIT_META_WRITE_FIX =
+  "never write `.git/config` from any tool; identity corrections go through the user " +
+  "(`git commit --amend --reset-author --no-edit`, run by the user or asked for).";
+
+/** True when the resolved path is some repo's `.git/config` (or `.git/config.lock`). */
+export function isGitMetaConfigPath(abs: string): boolean {
+  return /(?:^|[\\/])\.git[\\/]config(?:\.lock)?$/i.test(abs);
+}
+
+/** In-root git-meta config target (`~/repo/.git/config` tilde forms included). */
+function isGitMetaConfigTarget(raw: string): boolean {
+  const target = raw.startsWith("~") ? resolve(homedir(), raw.slice(1)) : resolve(raw);
+  return isGitMetaConfigPath(target);
+}
+
 const DEV_SINK_RE = /^\/dev\/(?:null|stdout|stderr|stdin|fd\/\d+)$/;
 
 function outsideRoot(abs: string): boolean {
@@ -984,6 +1079,9 @@ function redirectTargets(seg: string): string[] {
 /** Scan one segment for any redirection write target landing outside the root. */
 function redirectWriteReasonFor(seg: string): string | undefined {
   for (const target of redirectTargets(seg)) {
+    if (isGitMetaConfigTarget(target)) {
+      return withEvidence(GIT_META_WRITE_REASON, target, seg, GIT_META_WRITE_FIX);
+    }
     if (isBlockedWriteTarget(target)) {
       return withEvidence(WRITE_TARGET_REASON, target, seg, WRITE_TARGET_FIX);
     }
@@ -998,6 +1096,9 @@ function teeWriteReasonFor(seg: string): string | undefined {
   if (teeIdx < 0) return undefined;
   for (const tok of tokens.slice(teeIdx + 1)) {
     if (tok.startsWith("-")) continue;
+    if (isGitMetaConfigTarget(tok)) {
+      return withEvidence(GIT_META_WRITE_REASON, tok, seg, GIT_META_WRITE_FIX);
+    }
     if (isBlockedWriteTarget(tok)) {
       return withEvidence(WRITE_TARGET_REASON, tok, seg, WRITE_TARGET_FIX);
     }
@@ -1305,12 +1406,50 @@ export function evasionReason(cmd: string): string | undefined {
   if (nonGit) return nonGit;
   return redundantCwdReason(cmd);
 }
+/**
+ * MCP reach of the identity guard: lean-ctx's `ctx_shell`/`ctx_execute` take a
+ * command plus an `env` map, so an identity override routed through them
+ * never touches the bash tool this file's other detectors cover. Same policy,
+ * same keys — checked on the tool input instead of the line.
+ */
+export function mcpIdentityReason(
+  toolName: string,
+  input: Record<string, unknown>,
+): string | undefined {
+  if (!/ctx_(?:shell|execute)$/.test(toolName)) return undefined;
+  const command = String(input.command ?? input.code ?? "");
+  const reason = identityOverrideReason(command);
+  if (reason) return reason;
+  const env = input.env;
+  if (env && typeof env === "object" && !Array.isArray(env)) {
+    const gitPresent = /(?:^|[\s;&|])git(?:\s|$)/.test(command);
+    for (const [key, value] of Object.entries(env as Record<string, unknown>)) {
+      // EMAIL is an identity override only on a git reach (same rule as inline).
+      const emailOk = key === "EMAIL" && !gitPresent;
+      const identityKey = isIdentityEnvKey(key) || key in IDENTITY_ENV_GIT_ONLY_KEYS;
+      if (identityKey && !emailOk) {
+        return withEvidence(
+          IDENTITY_OVERRIDE_REASON,
+          `${key}=${String(value)}`,
+          `${toolName} env`,
+          IDENTITY_OVERRIDE_FIX,
+        );
+      }
+    }
+  }
+  return undefined;
+}
+
 export default function (pi: HookAPI): void {
   pi.on("tool_call", (event) => {
-    if (event.toolName !== "bash") return;
-    const command = String(event.input?.command ?? "");
-    const reason = evasionReason(command);
-    if (!reason) return;
-    return { block: true, reason };
+    if (event.toolName === "bash") {
+      const command = String(event.input?.command ?? "");
+      const reason = evasionReason(command);
+      if (!reason) return;
+      return { block: true, reason };
+    }
+    const mcp = mcpIdentityReason(event.toolName, event.input ?? {});
+    if (mcp) return { block: true, reason: mcp };
+    return undefined;
   });
 }

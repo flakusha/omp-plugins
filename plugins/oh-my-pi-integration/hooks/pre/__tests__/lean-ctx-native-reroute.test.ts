@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { GIT_META_WRITE_REASON } from "../harness-evasion-guard";
 import defaultHook, {
   EDIT_REASON,
   EVAL_REASON,
@@ -60,6 +61,22 @@ describe("editBlockReason", () => {
     expect(editBlockReason("memory://abc")).toBeUndefined();
     expect(editBlockReason(join(INSIDE_ROOT, "logo.png"))).toBeUndefined();
   });
+
+  test("blocks .git/config outright (repo identity is canonical, not rerouted)", () => {
+    expect(editBlockReason(join(INSIDE_ROOT, ".git", "config"))).toEqual({
+      block: true,
+      reason: GIT_META_WRITE_REASON,
+    });
+    expect(editBlockReason(join(INSIDE_ROOT, ".git", "config.lock"))).toEqual({
+      block: true,
+      reason: GIT_META_WRITE_REASON,
+    });
+    // other .git metadata is not a config target — normal reroute applies
+    expect(editBlockReason(join(INSIDE_ROOT, ".git", "HEAD"))).toEqual({
+      block: true,
+      reason: EDIT_REASON,
+    });
+  });
 });
 
 describe("writeBlockReason", () => {
@@ -87,6 +104,22 @@ describe("writeBlockReason", () => {
     expect(writeBlockReason(join(tmpdir(), "outside.txt"))).toEqual({
       block: true,
       reason: WRITE_OUTSIDE_REASON,
+    });
+  });
+
+  test("blocks .git/config outright (repo identity is canonical, not rerouted)", () => {
+    expect(writeBlockReason(join(INSIDE_ROOT, ".git", "config"))).toEqual({
+      block: true,
+      reason: GIT_META_WRITE_REASON,
+    });
+    expect(writeBlockReason(join(INSIDE_ROOT, "sub", ".git", "config"))).toEqual({
+      block: true,
+      reason: GIT_META_WRITE_REASON,
+    });
+    // .git/hooks scripts are not config targets — normal reroute applies
+    expect(writeBlockReason(join(INSIDE_ROOT, ".git", "hooks", "pre-commit"))).toEqual({
+      block: true,
+      reason: WRITE_REASON,
     });
   });
 

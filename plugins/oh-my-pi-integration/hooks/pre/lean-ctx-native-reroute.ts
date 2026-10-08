@@ -35,6 +35,7 @@
 
 import { isAbsolute, relative, resolve } from "node:path";
 import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
+import { GIT_META_WRITE_REASON, isGitMetaConfigPath } from "./harness-evasion-guard";
 
 const URI_RE = /^[a-z][a-z0-9+.-]*:\/\//i;
 const INTERNAL_SCHEME_RE =
@@ -88,6 +89,9 @@ export function globBlockReason(path: string): { block: true; reason: string } |
 }
 
 export function editBlockReason(path: string): { block: true; reason: string } | undefined {
+  if (path && isGitMetaConfigPath(resolve(path))) {
+    return { block: true, reason: GIT_META_WRITE_REASON };
+  }
   if (path && (isExempt(path) || isOutsideRoot(path))) return undefined;
   return { block: true, reason: EDIT_REASON };
 }
@@ -101,6 +105,7 @@ function isUnderTmpDir(path: string): boolean {
 export function writeBlockReason(path: string): { block: true; reason: string } | undefined {
   if (!path) return undefined;
   if (/^ssh:/i.test(path)) return { block: true, reason: SSH_WRITE_REASON };
+  if (isGitMetaConfigPath(resolve(path))) return { block: true, reason: GIT_META_WRITE_REASON };
   if (isExempt(path)) return undefined;
   if (isUnderTmpDir(path)) return undefined;
   return {

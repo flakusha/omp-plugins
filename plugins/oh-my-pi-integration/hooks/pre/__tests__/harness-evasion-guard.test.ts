@@ -15,10 +15,17 @@
 //     `git --work-tree=/x push …` are blocked even though `git <subcmd>`
 //     adjacency is broken by the option.
 //   - COMMIT-IDENTITY OVERRIDES: `git commit --author=…`, leading
-//     `GIT_AUTHOR_*`/`GIT_COMMITTER_*` env assignments, and
-//     `git -c user.name|user.email` are blocked on all reaches (silent
-//     authorship rewrite); read-only identity inspection
+//     `GIT_AUTHOR_*`/`GIT_COMMITTER_*` env assignments (including through
+//     `export`), `EMAIL` on a git reach, the `GIT_CONFIG_COUNT`/`KEY_n`/
+//     `VALUE_n` env triple, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_GLOBAL`/
+//     `GIT_CONFIG_SYSTEM`, and `git -c user.name|user.email` are blocked on
+//     all reaches (silent authorship rewrite); identity payloads inside
+//     `rebase --exec`/`filter-branch --*-filter` quotes are blocked; the MCP
+//     `ctx_shell`/`ctx_execute` reach is covered via mcpIdentityReason;
+//     read-only identity inspection
 //     (`git log --author=…`, `git config --get user.name`) stays allowed.
+//   - `.git/config`/`.git/config.lock` are blocked write targets even in-root
+//     (identity is repo-configured; persistent config is the user's).
 
 import { describe, expect, test } from "bun:test";
 import { tmpdir } from "node:os";
@@ -28,12 +35,14 @@ import {
   CHAIN_REASON,
   EVASION_REASON,
   evasionReason,
+  GIT_META_WRITE_REASON,
   GIT_MUTATING_REASON,
   gitMutatingReason,
   IDENTITY_OVERRIDE_REASON,
   INTERPRETER_INLINE_REASON,
   identityOverrideReason,
   interpreterInlineReason,
+  mcpIdentityReason,
   REDUNDANT_CWD_REASON,
   redundantCwdReason,
   splitCommandSegments,
@@ -491,6 +500,22 @@ describe("bashWriteReason", () => {
     ).toBeUndefined();
   });
 
+  test("blocks .git/config write targets even in-root (repo identity is canonical)", () => {
+    expect(bashWriteReason("printf '[user]' > .git/config")).toContain(GIT_META_WRITE_REASON);
+    expect(bashWriteReason("echo x >> .git/config.lock")).toContain(GIT_META_WRITE_REASON);
+    expect(bashWriteReason("printf '[user]\\nemail=a@b' > .git/config")).toContain(
+      GIT_META_WRITE_REASON,
+    );
+    expect(bashWriteReason("git log | tee .git/config")).toContain(GIT_META_WRITE_REASON);
+    // nested repo configs are identity targets too
+    expect(bashWriteReason("echo x > sub/.git/config")).toContain(GIT_META_WRITE_REASON);
+    // narrow: every other .git/ metadata write stays allowed (hooks, refs, HEAD)
+    expect(bashWriteReason("printf '#!/bin/sh' > .git/hooks/pre-commit")).toBeUndefined();
+    expect(bashWriteReason("echo ref > .git/HEAD")).toBeUndefined();
+    expect(bashWriteReason("echo msg > .git/COMMIT_EDITMSG")).toBeUndefined();
+    expect(bashWriteReason("echo x > .tmp/scratch.txt")).toBeUndefined();
+  });
+
   test("ignores quoted redirection characters", () => {
     expect(bashWriteReason('echo "a > b" > in-root.txt')).toBeUndefined();
     expect(bashWriteReason(`echo "a > b" > ${OUTSIDE}`)).toContain(WRITE_TARGET_REASON);
@@ -670,6 +695,24 @@ describe("block reason evidence contract", () => {
     ).toBeUndefined();
   });
 
+  test("read shapes with redirects are no longer misread as legacy writes", () => {
+    expect(evasionReason("git config --get-all user.name 2>/dev/null")).toBeUndefined();
+    expect(evasionReason("git -C /repo config --get-all user.name 2>/dev/null")).toBeUndefined();
+    expect(evasionReason("git config --get user.email 2>/dev/null")).toBeUndefined();
+    expect(evasionReason("cd /repo && git config --get-all user.name 2>/dev/null")).toBeUndefined();
+    expect(evasionReason("git config --list > .tmp/cfg.txt")).toBeUndefined();
+    // the write shape itself stays blocked with a redirect attached (chain
+    // reach — the plain form belongs to bashInterceptor's line anchor)
+    expect(evasionReason("cd /repo && git config user.name x 2>/dev/null")).toContain(
+      GIT_MUTATING_REASON,
+    );
+    // documented errs-closed tradeoff stands: two bare positionals after --get
+    // (disguise reach — the plain form belongs to bashInterceptor's anchor)
+    expect(evasionReason("cd /repo && git config --get user.name value-pattern")).toContain(
+      GIT_MUTATING_REASON,
+    );
+  });
+
   test("one-shot git -c override with non-config command stays allowed", () => {
     expect(evasionReason("git -c core.editor=true commit --allow-empty -m x")).toBeUndefined();
     expect(evasionReason("git -c protocol.version=2 fetch origin")).toBeUndefined();
@@ -808,5 +851,141 @@ describe("identityOverrideReason", () => {
     expect(evasionReason("git -c protocol.version=2 fetch origin")).toBeUndefined();
     expect(evasionReason("git config user.name")).toBeUndefined();
     expect(evasionReason("git commit -m 'mention GIT_AUTHOR_NAME=x in body'")).toBeUndefined();
+  });
+
+  test("blocks `export`-wrapped identity env (persistent session reach)", () => {
+    expect(evasionReason("export GIT_AUTHOR_NAME=x && git commit -m m")).toContain(
+      IDENTITY_OVERRIDE_REASON,
+    );
+    expect(evasionReason("export GIT_COMMITTER_EMAIL=x; git commit -m m")).toContain(
+      IDENTITY_OVERRIDE_REASON,
+    );
+    // the bare export poisons the session shell for every LATER commit
+    expect(evasionReason("export GIT_AUTHOR_NAME=x")).toContain(IDENTITY_OVERRIDE_REASON);
+    expect(evasionReason("cd /repo && export GIT_AUTHOR_NAME=x && git commit")).toContain(
+      IDENTITY_OVERRIDE_REASON,
+    );
+    expect(evasionReason("export FOO=bar && git commit -m m")).toBeUndefined();
+  });
+
+  test("blocks EMAIL env override on a git reach only", () => {
+    expect(evasionReason("EMAIL=x git commit -m m")).toContain(IDENTITY_OVERRIDE_REASON);
+    expect(evasionReason("EMAIL=x git status")).toContain(IDENTITY_OVERRIDE_REASON);
+    expect(evasionReason("env EMAIL=x git commit -m m")).toContain(IDENTITY_OVERRIDE_REASON);
+    // EMAIL is a generic variable name outside git — not an identity override
+    expect(evasionReason("EMAIL=x python .tmp/x.py")).toBeUndefined();
+    expect(evasionReason("EMAIL=x ./configure")).toBeUndefined();
+    expect(identityOverrideReason("EMAIL=x git commit -m m")).toContain("EMAIL=");
+  });
+
+  test("blocks GIT_CONFIG_COUNT/KEY_n/VALUE_n triple and GIT_CONFIG_PARAMETERS injection", () => {
+    expect(
+      evasionReason(
+        "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=x git commit -m m",
+      ),
+    ).toContain(IDENTITY_OVERRIDE_REASON);
+    expect(
+      identityOverrideReason(
+        "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=x git commit",
+      ),
+    ).toContain("GIT_CONFIG_KEY_0=");
+    expect(
+      evasionReason(
+        "GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_1=user.email GIT_CONFIG_VALUE_1=x git commit -m m",
+      ),
+    ).toContain(IDENTITY_OVERRIDE_REASON);
+    expect(evasionReason(`GIT_CONFIG_PARAMETERS="'user.name=x'" git commit -m m`)).toContain(
+      IDENTITY_OVERRIDE_REASON,
+    );
+  });
+
+  test("blocks GIT_CONFIG_GLOBAL/SYSTEM redirection and GIT_COMMITTER_DATE", () => {
+    expect(evasionReason("GIT_CONFIG_GLOBAL=/dev/null git commit -m m")).toContain(
+      IDENTITY_OVERRIDE_REASON,
+    );
+    expect(evasionReason("GIT_CONFIG_SYSTEM=/tmp/fake-system git commit -m m")).toContain(
+      IDENTITY_OVERRIDE_REASON,
+    );
+    // asymmetry fix: GIT_AUTHOR_DATE was already blocked — committer side aligned
+    expect(evasionReason("GIT_COMMITTER_DATE=2005-04-07T22:13:13 git commit -m m")).toContain(
+      IDENTITY_OVERRIDE_REASON,
+    );
+  });
+
+  test("blocks identity payloads inside rebase --exec / filter-branch filters", () => {
+    expect(
+      evasionReason("git rebase HEAD~3 --exec 'GIT_AUTHOR_NAME=x git commit --amend --no-edit'"),
+    ).toContain(IDENTITY_OVERRIDE_REASON);
+    expect(
+      identityOverrideReason("git rebase -i HEAD~3 --exec 'git -c user.name=x commit --amend'"),
+    ).toContain("--exec");
+    expect(evasionReason("git filter-branch --env-filter 'GIT_AUTHOR_EMAIL=x@y' HEAD")).toContain(
+      IDENTITY_OVERRIDE_REASON,
+    );
+    expect(
+      identityOverrideReason("git filter-branch --env-filter 'EMAIL=x git commit --amend'"),
+    ).toContain("--env-filter");
+    // non-identity payloads stay allowed (rebase itself is sanctioned in-tree)
+    expect(evasionReason("git rebase HEAD~3 --exec 'make test'")).toBeUndefined();
+    expect(evasionReason("git filter-branch --msg-filter 'sed s/a/b/' HEAD")).toBeUndefined();
+    // no git rebase/filter-branch reach — the payload text alone is benign
+    expect(evasionReason("echo --exec 'GIT_AUTHOR_NAME=x'")).toBeUndefined();
+  });
+});
+
+// === MCP reach (ctx_shell / ctx_execute) ===================================
+// The MCP shell tools take command + env map inputs, so identity overrides
+// routed through them never touch the bash line — same policy, checked on the
+// tool input.
+describe("mcpIdentityReason", () => {
+  test("blocks identity override via ctx_shell/ctx_execute command or env map", () => {
+    expect(
+      mcpIdentityReason("mcp__lean_ctx_ctx_shell", {
+        command: "git commit -m m",
+        env: { GIT_AUTHOR_NAME: "x" },
+      }),
+    ).toContain(IDENTITY_OVERRIDE_REASON);
+    expect(
+      mcpIdentityReason("mcp__lean_ctx_ctx_shell", {
+        command: "GIT_AUTHOR_EMAIL=x git commit -m m",
+      }),
+    ).toContain(IDENTITY_OVERRIDE_REASON);
+    expect(
+      mcpIdentityReason("mcp__lean_ctx_ctx_execute", {
+        language: "py",
+        code: "print(1)",
+        env: { GIT_CONFIG_GLOBAL: "/dev/null" },
+      }),
+    ).toContain(IDENTITY_OVERRIDE_REASON);
+    expect(
+      mcpIdentityReason("mcp__lean_ctx_ctx_shell", {
+        command: "git commit -m m",
+        env: { EMAIL: "x@y.z" },
+      }),
+    ).toContain(IDENTITY_OVERRIDE_REASON);
+    // generic env and benign commands pass
+    expect(
+      mcpIdentityReason("mcp__lean_ctx_ctx_shell", { command: "ls -la", env: { EMAIL: "x@y.z" } }),
+    ).toBeUndefined();
+    expect(
+      mcpIdentityReason("mcp__lean_ctx_ctx_shell", {
+        command: "git commit -m m",
+        env: { PATH: "/usr/bin" },
+      }),
+    ).toBeUndefined();
+    expect(
+      mcpIdentityReason("mcp__lean_ctx_ctx_shell", { command: "git commit -m m" }),
+    ).toBeUndefined();
+    // non-reach tools are untouched
+    expect(mcpIdentityReason("mcp__lean_ctx_ctx_read", { path: "x" })).toBeUndefined();
+    expect(mcpIdentityReason("read", { path: "x" })).toBeUndefined();
+  });
+
+  test("blocks identity payloads routed through ctx_shell", () => {
+    expect(
+      mcpIdentityReason("mcp__lean_ctx_ctx_shell", {
+        command: "git rebase HEAD~3 --exec 'GIT_AUTHOR_NAME=x git commit --amend'",
+      }),
+    ).toContain(IDENTITY_OVERRIDE_REASON);
   });
 });
