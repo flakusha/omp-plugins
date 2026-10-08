@@ -3,6 +3,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { resolveGiwtConfig, resolvePlanDir } from "../../util/giwt-config";
+import { DONE_VOCABULARY } from "../find-work/keywords";
 
 /**
  * Status line filter: `**Status:** done`, `** Status: ** = …`, etc.
@@ -11,8 +12,12 @@ import { resolveGiwtConfig, resolvePlanDir } from "../../util/giwt-config";
  * (planned, **not** done)` does not falsely trip on the trailing word.
  */
 const DONE_STATUS_RE = /\*\*\s*([^*]+?)\s*\*\*\s*[:=]?\s*(.+)/gi;
-const DONE_LEAD_RE =
-  /^\s*(?:[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]+\s*|\[[^\]]*\]\s*|~~?\s*)?(done|fixed|complete[ds]?|closed|shipped|applied|finished|resolved|won'?t\s+(?:fix|do)|not-a-bug|deferred|cancelled|abandoned)\b/iu;
+const DONE_LEAD_RE = new RegExp(
+  "^\\s*(?:[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]+\\s*|\\[[^\\]]*\\]\\s*|~~?\\s*)*(" +
+    DONE_VOCABULARY +
+    ")\\b",
+  "iu",
+);
 
 /**
  * Pure: IDs the user could target for audit/find/issue. Done items filtered.

@@ -117,14 +117,14 @@ describe("giwtRerouteForCommand — worktree P1 shapes", () => {
     expect(giwtRerouteForCommand("git worktree prune --expire 1.day", ROOT_CTX)).toBeUndefined();
   });
 
-  test("remove rewrites a single path (quoted ok); flags/multi-args pass", () => {
-    expect(giwtRerouteForCommand("git worktree remove tree/wt-a", ROOT_CTX)).toEqual({
-      command: "giwt remove tree/wt-a",
-    });
-    expect(giwtRerouteForCommand('git worktree remove "/tmp/a b"', ROOT_CTX)).toEqual({
-      command: 'giwt remove "/tmp/a b"',
-    });
+  test("worktree remove passes through (giwt remove takes a branch, not a path)", () => {
+    // giwt remove <branch> resolves branchToPath(branch) — a worktree path
+    // cannot be losslessly inverted to a branch without a git call.
+    // All remove shapes pass through to plain git.
+    expect(giwtRerouteForCommand("git worktree remove tree/wt-a", ROOT_CTX)).toBeUndefined();
+    expect(giwtRerouteForCommand('git worktree remove "/tmp/a b"', ROOT_CTX)).toBeUndefined();
     expect(giwtRerouteForCommand("git worktree remove --force x", ROOT_CTX)).toBeUndefined();
+    expect(giwtRerouteForCommand("git worktree remove --force tree/wt-a", ROOT_CTX)).toBeUndefined();
     expect(giwtRerouteForCommand("git worktree remove a b", ROOT_CTX)).toBeUndefined();
     expect(giwtRerouteForCommand("git worktree remove", ROOT_CTX)).toBeUndefined();
   });
@@ -159,15 +159,20 @@ describe("giwtRerouteForCommand — never rewritten", () => {
     expect(giwtRerouteForCommand("git checkout -- .", WORKTREE_CTX)).toBeUndefined();
   });
 
-  test("merge/rebase recovery and flag forms stay plain git", () => {
+  test("merge/rebase pass through (current branch unresolvable in hook)", () => {
+    // giwt merge <branch> <source> needs two positionals — the hook cannot
+    // resolve the current branch without a git call. giwt rebase <branch>
+    // [onto] likewise. All merge/rebase shapes pass through to plain git.
     expect(giwtRerouteForCommand("git merge --abort", WORKTREE_CTX)).toBeUndefined();
     expect(giwtRerouteForCommand("git merge --continue", WORKTREE_CTX)).toBeUndefined();
-    expect(giwtRerouteForCommand("git rebase --abort", WORKTREE_CTX)).toBeUndefined();
-    expect(giwtRerouteForCommand("git rebase -i master", WORKTREE_CTX)).toBeUndefined();
     expect(giwtRerouteForCommand("git merge --no-ff feat", WORKTREE_CTX)).toBeUndefined();
     expect(giwtRerouteForCommand("git merge master extra", WORKTREE_CTX)).toBeUndefined();
     expect(giwtRerouteForCommand("git merge", WORKTREE_CTX)).toBeUndefined();
+    expect(giwtRerouteForCommand("git merge master", WORKTREE_CTX)).toBeUndefined();
+    expect(giwtRerouteForCommand("git rebase --abort", WORKTREE_CTX)).toBeUndefined();
+    expect(giwtRerouteForCommand("git rebase -i master", WORKTREE_CTX)).toBeUndefined();
     expect(giwtRerouteForCommand("git rebase", WORKTREE_CTX)).toBeUndefined();
+    expect(giwtRerouteForCommand("git rebase master", WORKTREE_CTX)).toBeUndefined();
   });
 
   test("read-only git stays untouched", () => {
@@ -245,25 +250,36 @@ describe("giwtRerouteForCommand — commit mapping (P3)", () => {
   });
 });
 
-describe("giwtRerouteForCommand — in-worktree merge/rebase (P2)", () => {
-  test("single named target rewrites inside a worktree", () => {
-    expect(giwtRerouteForCommand("git merge master", WORKTREE_CTX)).toEqual({
-      command: "giwt merge master",
+describe("giwtRerouteForCommand — in-worktree rebase (P2)", () => {
+  test("git rebase --onto <onto> <branch> rewrites to giwt rebase <branch> <onto>", () => {
+    // giwt rebase takes positionals as <branch> [onto] — swap git's
+    // --onto <onto> <branch> order. Evidence: giwt/src/commands/rebase.ts:25
+    expect(giwtRerouteForCommand("git rebase --onto main feature", WORKTREE_CTX)).toEqual({
+      command: "giwt rebase feature main",
     });
-    expect(giwtRerouteForCommand("git merge origin/feat", WORKTREE_CTX)).toEqual({
-      command: "giwt merge origin/feat",
-    });
-    expect(giwtRerouteForCommand("git rebase master", WORKTREE_CTX)).toEqual({
-      command: "giwt rebase master",
-    });
-    expect(giwtRerouteForCommand("git rebase origin/master", WORKTREE_CTX)).toEqual({
-      command: "giwt rebase origin/master",
+    expect(giwtRerouteForCommand("git rebase --onto origin/master dev", WORKTREE_CTX)).toEqual({
+      command: "giwt rebase dev origin/master",
     });
   });
 
-  test("outside a worktree merge/rebase never rewrite", () => {
+  test("git rebase <target> passes through (current branch unresolvable)", () => {
+    // giwt rebase <branch> [onto] needs the current branch as positional[0].
+    // The hook cannot resolve it without a git call → pass through.
+    expect(giwtRerouteForCommand("git rebase master", WORKTREE_CTX)).toBeUndefined();
+    expect(giwtRerouteForCommand("git rebase origin/master", WORKTREE_CTX)).toBeUndefined();
+  });
+
+  test("git merge passes through (giwt merge needs two positionals)", () => {
+    // giwt merge <branch> <source> — the hook cannot resolve the current
+    // branch. Evidence: giwt/src/commands/merge.ts:29-35
+    expect(giwtRerouteForCommand("git merge master", WORKTREE_CTX)).toBeUndefined();
+    expect(giwtRerouteForCommand("git merge --no-ff feature", WORKTREE_CTX)).toBeUndefined();
+    expect(giwtRerouteForCommand("git merge --abort", WORKTREE_CTX)).toBeUndefined();
+  });
+
+  test("outside a worktree rebase/merge never rewrite", () => {
+    expect(giwtRerouteForCommand("git rebase --onto main feature", ROOT_CTX)).toBeUndefined();
     expect(giwtRerouteForCommand("git merge master", ROOT_CTX)).toBeUndefined();
-    expect(giwtRerouteForCommand("git rebase master", ROOT_CTX)).toBeUndefined();
   });
 });
 
@@ -272,9 +288,7 @@ describe("giwtRerouteForCommand — rtk and idempotence", () => {
     expect(giwtRerouteForCommand("rtk git worktree list", ROOT_CTX)).toEqual({
       command: "giwt list",
     });
-    expect(giwtRerouteForCommand("rtk git merge master", WORKTREE_CTX)).toEqual({
-      command: "giwt merge master",
-    });
+    expect(giwtRerouteForCommand("rtk git merge master", WORKTREE_CTX)).toBeUndefined();
     expect(giwtRerouteForCommand("rtk git push origin main", WORKTREE_CTX)).toBeUndefined();
   });
 
@@ -318,9 +332,7 @@ describe("giwtRerouteForCommand — refused shapes", () => {
     expect(giwtRerouteForCommand('BAR="a b" git worktree prune', ROOT_CTX)).toEqual({
       command: 'BAR="a b" giwt cleanup',
     });
-    expect(giwtRerouteForCommand("FOO=1 git merge master", WORKTREE_CTX)).toEqual({
-      command: "FOO=1 giwt merge master",
-    });
+    expect(giwtRerouteForCommand("FOO=1 git merge master", WORKTREE_CTX)).toBeUndefined();
   });
 
   test("unavailable giwt disables every rewrite and nudge", () => {

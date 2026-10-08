@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { ReceiptDoc } from "../../receipt/receipt";
 import { DEFAULT_STATE, parseReceipt } from "../../receipt/receipt";
+import { KEY_RE, normalizeKey, unquote } from "../../receipt/receipt-parse";
 import { resolveGiwtConfig, resolvePlanDir } from "../../util/giwt-config";
 import { readPlanLabels } from "../../util/plan-frontmatter";
 import { classifyKind, classifyPriority, domainOf, kindFromReceiptId } from "./classify";
@@ -14,7 +15,6 @@ import {
   ARTIFACT_STALE_DAYS,
   DEFAULT_PRIORITY,
   HEADING_RE,
-  KEY_VALUE_RE,
   PLAN_EPIC_HEADER_RE,
   STATUS_DONE_RE,
   STATUS_LINE_RE,
@@ -26,11 +26,12 @@ import type { TicketKind, WorkTicket } from "./types";
 
 /** Value of the entry's first `key =` line inside the ledger, unquoted. */
 function receiptEntryTitle(doc: ReceiptDoc, firstKey: string): string {
+  const normalizedFirstKey = normalizeKey(firstKey);
   for (const line of doc.lines) {
-    const m = KEY_VALUE_RE.exec(line);
-    if (m?.[1] === firstKey) {
+    const m = KEY_RE.exec(line);
+    if (m?.[1] && normalizeKey(m[1]) === normalizedFirstKey) {
       const raw = m[2] ?? "";
-      const unquoted = raw.replace(/^"(.*)"$/, "$1").trim();
+      const unquoted = unquote(raw).trim();
       if (unquoted) return unquoted;
     }
   }

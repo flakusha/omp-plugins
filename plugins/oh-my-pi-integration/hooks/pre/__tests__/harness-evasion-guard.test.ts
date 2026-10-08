@@ -144,9 +144,9 @@ describe("stripGitOptionPrefix", () => {
   });
 
   test("strips standalone flags `--bare`, `-P`, `--no-pager`", () => {
-    expect(stripGitOptionPrefix("git --bare push")).toBe("git  push");
-    expect(stripGitOptionPrefix("git -P log --oneline")).toBe("git  log --oneline");
-    expect(stripGitOptionPrefix("git --no-pager diff")).toBe("git  diff");
+    expect(stripGitOptionPrefix("git --bare push")).toBe("git push");
+    expect(stripGitOptionPrefix("git -P log --oneline")).toBe("git log --oneline");
+    expect(stripGitOptionPrefix("git --no-pager diff")).toBe("git diff");
   });
 
   test("leaves read-only git untouched in substance", () => {
@@ -217,6 +217,78 @@ describe("evasionReason", () => {
     expect(evasionReason("command git stash list")).toBeUndefined();
     // pop/apply/drop still blocked on disguise reaches.
     expect(evasionReason("cd /a && git stash pop")).toContain(GIT_MUTATING_REASON);
+  });
+
+  // === F1: push --dry-run / -h / --help exclusions ======================
+  test("F1: push --dry-run/-h/--help pass on all reaches; real push blocked", () => {
+    // Safe shapes pass on bare, chained, and evasion reaches
+    expect(evasionReason("git push --dry-run origin main")).toBeUndefined();
+    expect(evasionReason("git push -h")).toBeUndefined();
+    expect(evasionReason("git push --help")).toBeUndefined();
+    expect(evasionReason("cd /a && git push --dry-run origin main")).toBeUndefined();
+    expect(evasionReason('bash -c "git push --dry-run origin main"')).toBeUndefined();
+    expect(evasionReason("command git push -h")).toBeUndefined();
+    expect(evasionReason("/usr/bin/git push --help")).toBeUndefined();
+    // Real push still blocked on all reaches
+    expect(evasionReason("git push origin main")).toBeUndefined(); // bare = bashInterceptor's job
+    expect(evasionReason("cd /a && git push origin main")).toContain(GIT_MUTATING_REASON);
+    expect(evasionReason('bash -c "git push origin main"')).toContain(GIT_MUTATING_REASON);
+    expect(evasionReason("command git push origin main")).toContain(GIT_MUTATING_REASON);
+    expect(evasionReason("/usr/bin/git push origin main")).toContain(GIT_MUTATING_REASON);
+  });
+
+  // === F2: stash push --include-untracked requires pathspec ==============
+  test("F2: stash push --include-untracked without pathspec is blocked", () => {
+    // No pathspec → blocked on chain/evasion reaches (bare is bashInterceptor's job)
+    expect(evasionReason("cd /a && git stash push --include-untracked")).toContain(GIT_MUTATING_REASON);
+    expect(evasionReason('bash -c "git stash push --include-untracked"')).toContain(GIT_MUTATING_REASON);
+    expect(evasionReason("command git stash push --include-untracked")).toContain(GIT_MUTATING_REASON);
+    // With pathspec → allowed
+    expect(evasionReason("git stash push --include-untracked -- foo.txt")).toBeUndefined();
+    expect(evasionReason("cd /a && git stash push --include-untracked -- foo.txt")).toBeUndefined();
+    expect(evasionReason('bash -c "git stash push --include-untracked -- foo.txt"')).toBeUndefined();
+    // Plain pathspec (no --include-untracked) → allowed
+    expect(evasionReason("git stash push -- foo.txt")).toBeUndefined();
+    expect(evasionReason("cd /a && git stash push -- foo.txt")).toBeUndefined();
+    // Read-only stash subcommands → allowed
+    expect(evasionReason("git stash list")).toBeUndefined();
+    expect(evasionReason("git stash show")).toBeUndefined();
+    expect(evasionReason("cd /a && git stash list")).toBeUndefined();
+    expect(evasionReason('bash -c "git stash show"')).toBeUndefined();
+  });
+
+  // === F3: missing destructive subcommands ===============================
+  test("F3: destructive subcommands blocked on chain/evasion reaches", () => {
+    // Bare single commands are bashInterceptor's job (see gitMutatingReason comment);
+    // the guard escalates chain/evasion/global-option reaches.
+    const destructive = [
+      "git filter-branch -- --all",
+      "git reflog expire --expire=now --all",
+      "git gc --prune=now",
+      "git update-ref -d refs/heads/x",
+      "git rm -rf src/",
+      "git checkout -f branch",
+      "git submodule deinit --all",
+    ];
+    for (const cmd of destructive) {
+      expect(evasionReason(`cd /a && ${cmd}`), `chain: ${cmd}`).toContain(GIT_MUTATING_REASON);
+      expect(evasionReason(`bash -c "${cmd}"`), `shell: ${cmd}`).toContain(GIT_MUTATING_REASON);
+    }
+  });
+
+  test("F3: read-only variants of destructive subcommands stay allowed", () => {
+    const readOnly = [
+      "git reflog show",
+      "git gc",
+      "git rm --cached src/foo.ts",
+      "git checkout branch",
+      "git submodule status",
+    ];
+    for (const cmd of readOnly) {
+      expect(evasionReason(cmd), cmd).toBeUndefined();
+      expect(evasionReason(`cd /a && ${cmd}`), `chain: ${cmd}`).toBeUndefined();
+      expect(evasionReason(`bash -c "${cmd}"`), `shell: ${cmd}`).toBeUndefined();
+    }
   });
 
   test("allows `git branch -d` (safe merged-only delete) on all reaches", () => {

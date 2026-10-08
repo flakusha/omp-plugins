@@ -498,6 +498,28 @@ describe("discoverPlanningIds / buildListPrompt", () => {
     expect(discoverPlanningIds(root)).toEqual(["A-shadow"]);
   });
 
+  test("F7: shared done-vocabulary — postponed/duplicate/wontfix filter", () => {
+    const root = tempDir("bk-f7-vocab-");
+    for (const dir of ["tickets", "epics", "backlog"] as const)
+      mkdirSync(join(root, ".plan", dir), { recursive: true });
+    writeFileSync(join(root, ".plan/tickets/A-postponed.md"), "# A\n\n**Status:** postponed\n");
+    writeFileSync(join(root, ".plan/tickets/B-duplicate.md"), "# B\n\n**Status:** duplicate\n");
+    writeFileSync(join(root, ".plan/tickets/C-wontfix.md"), "# C\n\n**Status:** wontfix\n");
+    writeFileSync(join(root, ".plan/tickets/D-open.md"), "# D\n\n**Status:** In Progress\n");
+    expect(discoverPlanningIds(root)).toEqual(["D-open"]);
+  });
+
+  test("F7: shared done-vocabulary — deferred/cancelled/abandoned filter", () => {
+    const root = tempDir("bk-f7-deferred-");
+    for (const dir of ["tickets", "epics", "backlog"] as const)
+      mkdirSync(join(root, ".plan", dir), { recursive: true });
+    writeFileSync(join(root, ".plan/tickets/A-deferred.md"), "# A\n\n**Status:** deferred\n");
+    writeFileSync(join(root, ".plan/tickets/B-cancelled.md"), "# B\n\n**Status:** cancelled\n");
+    writeFileSync(join(root, ".plan/tickets/C-abandoned.md"), "# C\n\n**Status:** abandoned\n");
+    writeFileSync(join(root, ".plan/tickets/D-open.md"), "# D\n\n**Status:** In Progress\n");
+    expect(discoverPlanningIds(root)).toEqual(["D-open"]);
+  });
+
   test("list prompt enumerates discovered IDs", () => {
     const root = tempDir("bk-listp-");
     scaffoldPlanRepo(root);
