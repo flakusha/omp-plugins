@@ -266,6 +266,12 @@ describe("giwtRerouteForCommand — in-worktree rebase (P2)", () => {
     expect(
       giwtRerouteForCommand("git rebase --onto origin/master dev", WORKTREE_CTX),
     ).toBeUndefined();
+    // `--onto=<val>` flag form and the three-positional form (rebase <branch>
+    // after checking it out) pass through as well.
+    expect(giwtRerouteForCommand("git rebase --onto=main feature", WORKTREE_CTX)).toBeUndefined();
+    expect(
+      giwtRerouteForCommand("git rebase --onto main feature extra", WORKTREE_CTX),
+    ).toBeUndefined();
     expect(
       giwtRerouteForCommand("FOO=1 git rebase --onto main feature", WORKTREE_CTX),
     ).toBeUndefined();

@@ -222,7 +222,8 @@ function classifySegment(seg: string): { replacement?: string; nudge?: string; b
   // `git rebase --onto main feature` became `giwt rebase feature main`,
   // silently rebasing the wrong branch), and resolving the current branch
   // would need a git call the classifier cannot make. Plain git stays
-  // authoritative; the config.yml ask-gates and harness-evasion-guard apply.
+  // authoritative; the harness-evasion-guard still applies to evasion/chain
+  // forms (config.yml ask-gates do not cover rebase/merge).
   return {};
 }
 
