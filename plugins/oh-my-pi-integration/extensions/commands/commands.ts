@@ -27,7 +27,13 @@
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import { registerBookkeep } from "./bookkeep";
 import { recallMemories } from "./commands/recall";
-import { finishReceiptJob, receiptCompletions, showReceipt } from "./commands/receipt-cmd";
+import {
+  finishReceiptJob,
+  queryReceipt,
+  receiptCompletions,
+  showReceipt,
+} from "./commands/receipt-cmd";
+import { RECEIPT_USAGE } from "./commands/receipt-query";
 import { argumentItems } from "./completions";
 import { registerFinalize } from "./finalize";
 import { registerFindWork } from "./find-work";
@@ -49,10 +55,12 @@ export {
 } from "./commands/recall";
 export {
   finishReceiptJob,
+  queryReceipt,
   receiptCompletions,
   renderReceiptStatus,
   showReceipt,
 } from "./commands/receipt-cmd";
+export { RECEIPT_USAGE } from "./commands/receipt-query";
 
 /** Build the turn prompt for `/verify`; trailing user args become extra focus. */
 export function buildVerifyPrompt(extra: string): string {
@@ -66,12 +74,17 @@ export function buildVerifyPrompt(extra: string): string {
 /** Register `/receipt`, `/verify`, `/recall`, `/find-work`, `/finalize`, `/bookkeep`, `/worktree`, `/wt`, `/ticket`, `/task` on the plugin factory's `pi`. */
 export function registerCommands(pi: ExtensionAPI): void {
   pi.registerCommand("receipt", {
-    description: "Show the project job ledger; `/receipt done <id>` marks a job finished",
+    description:
+      "Show the project job ledger; `/receipt done <id>` marks a job finished; `/receipt query <filter>` filters entries",
     // NOTE: process.cwd() because getArgumentCompletions gets no ctx — assumes TUI cwd == process cwd (see completions.ts).
     getArgumentCompletions: (argumentPrefix: string) =>
       argumentItems(argumentPrefix, receiptCompletions(argumentPrefix, process.cwd())),
     handler: async (args, ctx) => {
       const argv = args.trim().split(/\s+/).filter(Boolean);
+      if (argv[0] === "query") {
+        await queryReceipt(argv.slice(1).join(" "), ctx);
+        return;
+      }
       if (argv[0] === "done" || argv[0] === "finish") {
         if (!argv[1]) {
           ctx.ui.notify("usage: /receipt done <id>", "error");
@@ -81,7 +94,7 @@ export function registerCommands(pi: ExtensionAPI): void {
         return;
       }
       if (argv.length > 0) {
-        ctx.ui.notify("usage: /receipt [done <id>]", "error");
+        ctx.ui.notify(RECEIPT_USAGE, "error");
         return;
       }
       await showReceipt(ctx);
