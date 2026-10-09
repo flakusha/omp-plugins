@@ -28,3 +28,6 @@ atomicWrite(tomlPath, result.text);         // B's write clobbers A's n=6
 - [ ] Concurrent carries serialize or merge (lockfile, retry-on-change, or atomic compare-and-swap)
 - [ ] A finished job's `done_at` stamp is never reverted by a concurrent carry
 - [ ] Regression test drives two concurrent carries and asserts no state loss
+
+
+git issue: a3475a3

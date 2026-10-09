@@ -3,8 +3,7 @@
 
 # BUG: identity-gate.test.ts resolves the giwt sibling repo by relative path and fails inside any worktree
 
-**Status:** In Progress
-**Scope:** fix worktree-unsafe giwt sibling path in identity-gate test and stop bun test sweeping tree/** test copies
+**Status:** Done
 **Priority:** medium
 **Effort:** Medium
 **Tags:** test-infra, worktree
@@ -25,7 +24,8 @@ Fix direction (pick one): resolve the giwt repo from `git rev-parse --show-tople
 
 **Acceptance Criteria:**
 
-- [ ] the giwt sibling repo is resolved in a worktree-safe way (toplevel-relative, env override, or skip-with-message when absent)
-- [ ] `bun test scripts/__tests__/identity-gate.test.ts` passes from the primary checkout (29/29)
-- [ ] the same command passes from a `tree/<branch>` worktree with no ENOENT
+- [x] the giwt sibling repo is resolved in a worktree-safe way (toplevel-relative, env override, or skip-with-message when absent)
+- [x] `bun test scripts/__tests__/identity-gate.test.ts` passes from the primary checkout (29/29)
+- [x] the same command passes from a `tree/<branch>` worktree with no ENOENT
 
+**Resolved:** 2026-10-09T02:55:28.957Z Fixed on fix-test-infra cc5f2fa: giwt sibling resolved via git rev-parse --git-common-dir from the primary .git (worktree-aware), GIWT_REPO_DIR env override first. Evidence: from tree/fix-test-infra 'bun test scripts/__tests__/identity-gate.test.ts' -> 29 pass 0 fail, 1 file, exit 0 (was ENOENT tree/giwt/.githooks/commit-msg). Pre-commit gate on cc5f2fa: PASS tests (894/0).

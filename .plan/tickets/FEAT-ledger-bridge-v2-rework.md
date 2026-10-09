@@ -30,3 +30,6 @@ Reader-first migration (Phase 0): the writer still emits v1, so output is unchan
 - [ ] `giwt-bridge.ts:27-34` local mirror extended with v2 fields (no `repo`); `readGiwtLedger` normalizes v1+v2 (replaces `giwt-bridge.ts:74` guard); GL-NN mapping (`giwt-bridge.ts:83-86`) preserved
 - [ ] `GiwtLedgerEntry.state` widened to `LedgerReadState` + additive `agent?`/`error?`; `formatGiwtLedgerFooter` (`giwt-bridge.ts:99-109`) output unchanged; `resolveGiwtLedgerPath` (`giwt-bridge.ts:115-121`) intact; `receipt.ts:125` concat untouched
 - [ ] Tests passing (`giwt-bridge.test.ts`: mixed v1+v2 → GL-NN with correct `state`, v2 `error` surfaces, footer unchanged for v1)
+
+
+git issue: ceaee03

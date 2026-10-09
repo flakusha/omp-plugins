@@ -3,8 +3,7 @@
 
 # BUG: bun test sweeps worktree-nested test copies under tree/, producing spurious failures
 
-**Status:** In Progress
-**Scope:** fix worktree-unsafe giwt sibling path in identity-gate test and stop bun test sweeping tree/** test copies
+**Status:** Done
 **Priority:** medium
 **Effort:** Medium
 **Tags:** test-infra, worktree
@@ -32,7 +31,8 @@ Fix direction: give the runner an exclusion — a `bunfig.toml` `test.root`/igno
 
 **Acceptance Criteria:**
 
-- [ ] the test runner does not discover `tree/**` (a `bunfig.toml` `test.root`/ignore, or the configured worktree dir added to the test exclusion)
-- [ ] a full `bun test` from the primary checkout while `tree/<branch>` worktrees exist runs only the tests belonging to the primary tree
-- [ ] `check-coverage` no longer reports "test suite failed; coverage gate not evaluated" merely because worktrees exist
+- [x] the test runner does not discover `tree/**` (a `bunfig.toml` `test.root`/ignore, or the configured worktree dir added to the test exclusion)
+- [x] a full `bun test` from the primary checkout while `tree/<branch>` worktrees exist runs only the tests belonging to the primary tree
+- [x] `check-coverage` no longer reports "test suite failed; coverage gate not evaluated" merely because worktrees exist
 
+**Resolved:** 2026-10-09T02:55:29.033Z Fixed on fix-test-infra cc5f2fa: bunfig.toml [test].pathIgnorePatterns=[tree/**] (giwt paths.tree default, documented in-file). Evidence: from primary checkout with 3 worktrees present, 'bun test --path-ignore-patterns tree/** scripts/__tests__/identity-gate.test.ts' -> 29 tests / 1 file (was 87/3); mechanism control probe: pathIgnorePatterns=[scripts/**] left only the nested tree test running (1 test/1 file). Full suite from tree/fix-test-infra: 894 pass 0 fail 38 files exit 0; bun run check:coverage exit 0 (94.02% >= 93 ratchet).

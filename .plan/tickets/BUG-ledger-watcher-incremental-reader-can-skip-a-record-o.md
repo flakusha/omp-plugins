@@ -27,3 +27,6 @@ return { records, consumed: lastNewline + 1 };  // tail bytes after lastNewline 
 
 - [ ] A record split across two reads is never skipped, including across a prune/rewrite boundary
 - [ ] Test pins torn-write-then-prune ordering
+
+
+git issue: bf58140

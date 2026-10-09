@@ -25,3 +25,6 @@ Repro: session 1 writes `.tmp/a` → `session_artifacts = [".tmp/a"]` persists. 
 
 - [ ] Decide the contract: empty list clears the line (or the staleness is documented as intentional)
 - [ ] The chosen behavior is pinned by a test
+
+
+git issue: b46d46d

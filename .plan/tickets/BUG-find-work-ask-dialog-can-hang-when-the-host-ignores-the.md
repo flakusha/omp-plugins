@@ -27,3 +27,6 @@ const result = await ctx.ui.askDialog(buildAskQuestions(labeled, page), {
 - [ ] The dialog wait is bounded independently of host behavior (`Promise.race` + timeout)
 - [ ] On timeout the user gets a warning notify and the handler returns (no hang)
 - [ ] Test pins the timeout path with a never-settling dialog stub
+
+
+git issue: 034ccd0

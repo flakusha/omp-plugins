@@ -50,3 +50,6 @@ export function createLedgerWatcher(
 - [ ] `createLedgerWatcher` with the §3.2 signature; per-path offset, rewrite detection (`size < offset` → re-read), 150/2000 debounce/poll defaults, `ENOSPC` fallback to polling with re-arm, `stop()` teardown
 - [ ] Installed in `extensions/index.ts` next to `installTmpWriteTracker`, gated by `PI_RECEIPT_DISABLE`; `carryReceipt` uses `snapshot()` when active, `readGiwtLedger` fallback otherwise; `receipt.ts:125` concat unchanged
 - [ ] Tests passing (`ledger-watch.test.ts`: debounce coalesces N writes into 1 batch; rewrite/prune resets offset; forced-watch-failure falls back to polling and still delivers records)
+
+
+git issue: d05f579

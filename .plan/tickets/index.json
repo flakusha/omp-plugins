@@ -1,4 +1,52 @@
 {
+  "BUG-BOOKKEEP-AND-FIND-WORK-DISAGREE-ON-WHICH-TICKETS-COUNT-AS-DO": {
+    "hash": "70479ce",
+    "git_issue": "70479ce",
+    "extid": "BUG-BOOKKEEP-AND-FIND-WORK-DISAGREE-ON-WHICH-TICKETS-COUNT-AS-DO",
+    "type": "BUG",
+    "title": "/bookkeep and /find-work disagree on which tickets count as done",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "tags": [
+      "bookkeep",
+      "find-work"
+    ],
+    "source": ".plan/tickets/BUG-bookkeep-and-find-work-disagree-on-which-tickets-count-as-do.md",
+    "status": "done"
+  },
+  "BUG-BUN-TEST-SWEEPS-WORKTREE-NESTED-TEST-COPIES-UNDER-TREE-PRODU": {
+    "hash": "8c4d4f5",
+    "git_issue": "8c4d4f5",
+    "extid": "BUG-BUN-TEST-SWEEPS-WORKTREE-NESTED-TEST-COPIES-UNDER-TREE-PRODU",
+    "type": "BUG",
+    "title": "bun test sweeps worktree-nested test copies under tree/, producing spurious failures",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "tags": [
+      "test-infra",
+      "worktree"
+    ],
+    "source": ".plan/tickets/BUG-bun-test-sweeps-worktree-nested-test-copies-under-tree-produ.md",
+    "status": "done"
+  },
+  "BUG-CHECK-RULES-SYNC-DOES-NOT-VALIDATE-RULE-CONDITIONS-COMPILE-O": {
+    "hash": "995f820",
+    "git_issue": "995f820",
+    "extid": "BUG-CHECK-RULES-SYNC-DOES-NOT-VALIDATE-RULE-CONDITIONS-COMPILE-O",
+    "type": "BUG",
+    "title": "check-rules-sync does not validate rule conditions compile or that rule bodies are non-empty",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "tags": [
+      "check-gate",
+      "rules"
+    ],
+    "source": ".plan/tickets/BUG-check-rules-sync-does-not-validate-rule-conditions-compile-o.md",
+    "status": "done"
+  },
   "BUG-CHECK-RUNNER-SUBPROCESSES-HAVE-NO-TIMEOUT-AND-CAN-HANG-THE-G": {
     "hash": "43f4ed1",
     "git_issue": "43f4ed1",
@@ -16,8 +64,106 @@
     "source": ".plan/tickets/BUG-check-runner-subprocesses-have-no-timeout-and-can-hang-the-g.md",
     "status": "done"
   },
+  "BUG-CHECK-SHIPMENT-DOES-NOT-ASSERT-EVERY-EXTENSIONS-TS-FILE-IS-L": {
+    "hash": "5a6b200",
+    "git_issue": "5a6b200",
+    "extid": "BUG-CHECK-SHIPMENT-DOES-NOT-ASSERT-EVERY-EXTENSIONS-TS-FILE-IS-L",
+    "type": "BUG",
+    "title": "check-shipment does not assert every extensions/*.ts file is listed in AGENT_PAYLOADS",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "tags": [
+      "check-gate",
+      "install"
+    ],
+    "source": ".plan/tickets/BUG-check-shipment-does-not-assert-every-extensions-ts-file-is-l.md",
+    "status": "done"
+  },
+  "BUG-CHECK-SHIPMENT-ONLY-RESOLVES-IMPORTS-UNDER-AGENT-EXTENSIONS-": {
+    "hash": "e78e143",
+    "git_issue": "e78e143",
+    "extid": "BUG-CHECK-SHIPMENT-ONLY-RESOLVES-IMPORTS-UNDER-AGENT-EXTENSIONS-",
+    "type": "BUG",
+    "title": "check-shipment only resolves imports under agent/extensions, not hooks/pre or the plugin package",
+    "label": "bug",
+    "priority": "high",
+    "epic": "",
+    "tags": [
+      "check-gate",
+      "hooks"
+    ],
+    "source": ".plan/tickets/BUG-check-shipment-only-resolves-imports-under-agent-extensions-.md",
+    "status": "done"
+  },
+  "BUG-CONFIG-YML-BASHINTERCEPTOR-DESTRUCTIVE-GIT-LINE-MISSES-FLAG-ORDER-VAR": {
+    "hash": "77a8986",
+    "git_issue": "77a8986",
+    "extid": "BUG-CONFIG-YML-BASHINTERCEPTOR-DESTRUCTIVE-GIT-LINE-MISSES-FLAG-ORDER-VAR",
+    "type": "BUG",
+    "title": "config.yml bashInterceptor destructive-git line misses flag-order variants",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "tags": [
+      "hooks",
+      "config",
+      "guard"
+    ],
+    "source": ".plan/tickets/BUG-config-yml-bashinterceptor-destructive-git-line-misses-flag-order-var.md",
+    "status": "open"
+  },
+  "BUG-EVASION-GUARD-GIT-MUTATING-SUB-MISSES-DESTRUCTIVE-GIT-SUBCOM": {
+    "hash": "6b784fe",
+    "git_issue": "6b784fe",
+    "extid": "BUG-EVASION-GUARD-GIT-MUTATING-SUB-MISSES-DESTRUCTIVE-GIT-SUBCOM",
+    "type": "BUG",
+    "title": "evasion guard GIT_MUTATING_SUB misses destructive git subcommands",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "tags": [
+      "hooks",
+      "gap"
+    ],
+    "source": ".plan/tickets/BUG-evasion-guard-git-mutating-sub-misses-destructive-git-subcom.md",
+    "status": "done"
+  },
+  "BUG-EVASION-GUARD-MARKS-READ-ONLY-GIT-STASH-SUBCOMMANDS-DESTRUCT": {
+    "hash": "42c1e36",
+    "git_issue": "42c1e36",
+    "extid": "BUG-EVASION-GUARD-MARKS-READ-ONLY-GIT-STASH-SUBCOMMANDS-DESTRUCT",
+    "type": "BUG",
+    "title": "evasion guard marks read-only git stash subcommands destructive",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "tags": [
+      "hooks",
+      "false-positive"
+    ],
+    "source": ".plan/tickets/BUG-evasion-guard-marks-read-only-git-stash-subcommands-destruct.md",
+    "status": "done"
+  },
+  "BUG-F3-DESTRUCTIVE-SUBCOMMAND-PATTERNS-MISS-FLAG-ORDER-VARIANTS-": {
+    "hash": "ec63b80",
+    "extid": "BUG-F3-DESTRUCTIVE-SUBCOMMAND-PATTERNS-MISS-FLAG-ORDER-VARIANTS-",
+    "type": "BUG",
+    "title": "F3 destructive-subcommand patterns miss flag-order variants (rm -fr, checkout --force)",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "tags": [
+      "hooks",
+      "bug",
+      "guard"
+    ],
+    "source": ".plan/tickets/BUG-f3-destructive-subcommand-patterns-miss-flag-order-variants-.md",
+    "status": "done",
+    "git_issue": "ec63b80"
+  },
   "BUG-FIND-WORK-ASK-DIALOG-CAN-HANG-WHEN-THE-HOST-IGNORES-THE": {
-    "hash": "pending",
+    "hash": "034ccd0",
     "extid": "BUG-FIND-WORK-ASK-DIALOG-CAN-HANG-WHEN-THE-HOST-IGNORES-THE",
     "type": "BUG",
     "title": "find-work ask dialog can hang when the host ignores the timeout option",
@@ -29,7 +175,8 @@
       "ux"
     ],
     "source": ".plan/tickets/BUG-find-work-ask-dialog-can-hang-when-the-host-ignores-the.md",
-    "status": "done"
+    "status": "done",
+    "git_issue": "034ccd0"
   },
   "BUG-FIND-WORK-CLOSED-EPIC-RECONCILIATION-STUBS-LEAK-INTO-ROSTER": {
     "hash": "d0e8383",
@@ -74,6 +221,87 @@
     "source": ".plan/tickets/BUG-footer-truncation-can-silently-drop-blocker-entries-from-the.md",
     "status": "done"
   },
+  "BUG-GIT-MERGE-NO-FF-AND-GIT-REBASE-ONTO-BYPASS-THE-GIWT-REROUTE": {
+    "hash": "53d1240",
+    "git_issue": "53d1240",
+    "extid": "BUG-GIT-MERGE-NO-FF-AND-GIT-REBASE-ONTO-BYPASS-THE-GIWT-REROUTE",
+    "type": "BUG",
+    "title": "git merge --no-ff and git rebase --onto bypass the giwt reroute",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "tags": [
+      "hooks",
+      "gap"
+    ],
+    "source": ".plan/tickets/BUG-git-merge-no-ff-and-git-rebase-onto-bypass-the-giwt-reroute.md",
+    "status": "done"
+  },
+  "BUG-GIT-PUSH-H-AND-DRY-RUN-ARE-BLOCKED-BY-THE-EVASION-GUARD-BUT-": {
+    "hash": "a95fd80",
+    "git_issue": "a95fd80",
+    "extid": "BUG-GIT-PUSH-H-AND-DRY-RUN-ARE-BLOCKED-BY-THE-EVASION-GUARD-BUT-",
+    "type": "BUG",
+    "title": "git push -h and --dry-run are blocked by the evasion guard but documented as allowed",
+    "label": "bug",
+    "priority": "high",
+    "epic": "",
+    "tags": [
+      "hooks",
+      "false-positive"
+    ],
+    "source": ".plan/tickets/BUG-git-push-h-and-dry-run-are-blocked-by-the-evasion-guard-but-.md",
+    "status": "done"
+  },
+  "BUG-GIT-REBASE-ONTO-REWRITE-INVERTS-THE-REBASED-BRANCH-SEMANTIC-": {
+    "hash": "a0daf23",
+    "extid": "BUG-GIT-REBASE-ONTO-REWRITE-INVERTS-THE-REBASED-BRANCH-SEMANTIC-",
+    "type": "BUG",
+    "title": "git rebase --onto rewrite inverts the rebased branch (semantic bug)",
+    "label": "bug",
+    "priority": "high",
+    "epic": "",
+    "tags": [
+      "hooks",
+      "bug",
+      "rebase"
+    ],
+    "source": ".plan/tickets/BUG-git-rebase-onto-rewrite-inverts-the-rebased-branch-semantic-.md",
+    "status": "done",
+    "git_issue": "a0daf23"
+  },
+  "BUG-GIT-STASH-PUSH-INCLUDE-UNTRACKED-WITHOUT-A-PATHSPEC-PASSES-T": {
+    "hash": "ec2f30b",
+    "git_issue": "ec2f30b",
+    "extid": "BUG-GIT-STASH-PUSH-INCLUDE-UNTRACKED-WITHOUT-A-PATHSPEC-PASSES-T",
+    "type": "BUG",
+    "title": "git stash push --include-untracked without a pathspec passes the evasion guard",
+    "label": "bug",
+    "priority": "high",
+    "epic": "",
+    "tags": [
+      "hooks",
+      "gap"
+    ],
+    "source": ".plan/tickets/BUG-git-stash-push-include-untracked-without-a-pathspec-passes-t.md",
+    "status": "done"
+  },
+  "BUG-GIT-WORKTREE-REMOVE-FORCE-BYPASSES-THE-GIWT-REROUTE": {
+    "hash": "211812e",
+    "git_issue": "211812e",
+    "extid": "BUG-GIT-WORKTREE-REMOVE-FORCE-BYPASSES-THE-GIWT-REROUTE",
+    "type": "BUG",
+    "title": "git worktree remove --force bypasses the giwt reroute",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "tags": [
+      "hooks",
+      "gap"
+    ],
+    "source": ".plan/tickets/BUG-git-worktree-remove-force-bypasses-the-giwt-reroute.md",
+    "status": "done"
+  },
   "BUG-GIWT-LEDGER-FOOTER-ENTRY-COUNT-DIFFERS-BETWEEN-WATCHER-AND-R": {
     "hash": "ca61228",
     "git_issue": "ca61228",
@@ -91,8 +319,56 @@
     "source": ".plan/tickets/BUG-giwt-ledger-footer-entry-count-differs-between-watcher-and-r.md",
     "status": "done"
   },
+  "BUG-IDENTITY-GATE-TEST-TS-RESOLVES-THE-GIWT-SIBLING-REPO-BY-RELA": {
+    "hash": "8361aa9",
+    "git_issue": "8361aa9",
+    "extid": "BUG-IDENTITY-GATE-TEST-TS-RESOLVES-THE-GIWT-SIBLING-REPO-BY-RELA",
+    "type": "BUG",
+    "title": "identity-gate.test.ts resolves the giwt sibling repo by relative path and fails inside any worktree",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "tags": [
+      "test-infra",
+      "worktree"
+    ],
+    "source": ".plan/tickets/BUG-identity-gate-test-ts-resolves-the-giwt-sibling-repo-by-rela.md",
+    "status": "done"
+  },
+  "BUG-INSTALLER-DOREPLACEDIR-HAS-NO-ROLLBACK-A-COPY-FAILURE-LEAVES": {
+    "hash": "f876afd",
+    "git_issue": "f876afd",
+    "extid": "BUG-INSTALLER-DOREPLACEDIR-HAS-NO-ROLLBACK-A-COPY-FAILURE-LEAVES",
+    "type": "BUG",
+    "title": "installer doReplaceDir has no rollback — a copy failure leaves a partial install",
+    "label": "bug",
+    "priority": "high",
+    "epic": "",
+    "tags": [
+      "install",
+      "reliability"
+    ],
+    "source": ".plan/tickets/BUG-installer-doreplacedir-has-no-rollback-a-copy-failure-leaves.md",
+    "status": "done"
+  },
+  "BUG-INSTALLER-PARSEARGS-REJECTS-TARGET-DIR": {
+    "hash": "3902b20",
+    "git_issue": "3902b20",
+    "extid": "BUG-INSTALLER-PARSEARGS-REJECTS-TARGET-DIR",
+    "type": "BUG",
+    "title": "installer parseArgs rejects --target=DIR",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "tags": [
+      "install",
+      "cli"
+    ],
+    "source": ".plan/tickets/BUG-installer-parseargs-rejects-target-dir.md",
+    "status": "done"
+  },
   "BUG-LEDGER-WATCHER-INCREMENTAL-READER-CAN-SKIP-A-RECORD-O": {
-    "hash": "pending",
+    "hash": "bf58140",
     "extid": "BUG-LEDGER-WATCHER-INCREMENTAL-READER-CAN-SKIP-A-RECORD-O",
     "type": "BUG",
     "title": "ledger-watcher incremental reader can skip a record on torn write",
@@ -104,7 +380,8 @@
       "watcher"
     ],
     "source": ".plan/tickets/BUG-ledger-watcher-incremental-reader-can-skip-a-record-o.md",
-    "status": "done"
+    "status": "done",
+    "git_issue": "bf58140"
   },
   "BUG-LEDGER-WATCHER-PATH-IGNORES-THE-GIWT-TOML-PATHS-TREE-OVERRID": {
     "hash": "f4d0db1",
@@ -123,8 +400,40 @@
     "source": ".plan/tickets/BUG-ledger-watcher-path-ignores-the-giwt-toml-paths-tree-overrid.md",
     "status": "done"
   },
+  "BUG-MODEL-ROSTER-MD-MINIMAX-SONIC-PIN-IS-STALE": {
+    "hash": "d15ee50",
+    "git_issue": "d15ee50",
+    "extid": "BUG-MODEL-ROSTER-MD-MINIMAX-SONIC-PIN-IS-STALE",
+    "type": "BUG",
+    "title": "MODEL-ROSTER.md minimax sonic pin is stale",
+    "label": "bug",
+    "priority": "high",
+    "epic": "",
+    "tags": [
+      "docs",
+      "drift"
+    ],
+    "source": ".plan/tickets/BUG-model-roster-md-minimax-sonic-pin-is-stale.md",
+    "status": "done"
+  },
+  "BUG-PROFILE-LOADER-RESOLUTION-MD-REFERENCES-A-NON-EXISTENT-PROFI": {
+    "hash": "89a97e0",
+    "git_issue": "89a97e0",
+    "extid": "BUG-PROFILE-LOADER-RESOLUTION-MD-REFERENCES-A-NON-EXISTENT-PROFI",
+    "type": "BUG",
+    "title": "PROFILE-LOADER-RESOLUTION.md references a non-existent profile and stale setupVersion",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "tags": [
+      "docs",
+      "drift"
+    ],
+    "source": ".plan/tickets/BUG-profile-loader-resolution-md-references-a-non-existent-profi.md",
+    "status": "done"
+  },
   "BUG-RECEIPT-CARRY-READ-MODIFY-WRITE-RACES-UNDER-CONCURRENT-SE": {
-    "hash": "pending",
+    "hash": "a3475a3",
     "extid": "BUG-RECEIPT-CARRY-READ-MODIFY-WRITE-RACES-UNDER-CONCURRENT-SE",
     "type": "BUG",
     "title": "receipt carry read-modify-write races under concurrent sessions",
@@ -136,7 +445,8 @@
       "concurrency"
     ],
     "source": ".plan/tickets/BUG-receipt-carry-read-modify-write-races-under-concurrent-se.md",
-    "status": "done"
+    "status": "done",
+    "git_issue": "a3475a3"
   },
   "BUG-RECEIPT-CARRY-SILENTLY-DELETES-JOB-ENTRIES-WHOSE-FIRST-KEY-I": {
     "hash": "4678662",
@@ -154,8 +464,24 @@
     "source": ".plan/tickets/BUG-receipt-carry-silently-deletes-job-entries-whose-first-key-i.md",
     "status": "done"
   },
+  "BUG-RECEIPT-LEDGER-TICKETS-IN-FIND-WORK-SHOW-THE-KEY-INSTEAD-OF-": {
+    "hash": "e5c7ae4",
+    "git_issue": "e5c7ae4",
+    "extid": "BUG-RECEIPT-LEDGER-TICKETS-IN-FIND-WORK-SHOW-THE-KEY-INSTEAD-OF-",
+    "type": "BUG",
+    "title": "receipt-ledger tickets in /find-work show the key instead of the task description",
+    "label": "bug",
+    "priority": "high",
+    "epic": "",
+    "tags": [
+      "find-work",
+      "receipt"
+    ],
+    "source": ".plan/tickets/BUG-receipt-ledger-tickets-in-find-work-show-the-key-instead-of-.md",
+    "status": "done"
+  },
   "BUG-STALE-SESSION-ARTIFACTS-LINE-NEVER-CLEARS-WHEN-A-SESSIO": {
-    "hash": "pending",
+    "hash": "b46d46d",
     "extid": "BUG-STALE-SESSION-ARTIFACTS-LINE-NEVER-CLEARS-WHEN-A-SESSIO",
     "type": "BUG",
     "title": "stale session_artifacts line never clears when a session writes nothing",
@@ -166,7 +492,8 @@
       "receipt"
     ],
     "source": ".plan/tickets/BUG-stale-session-artifacts-line-never-clears-when-a-sessio.md",
-    "status": "done"
+    "status": "done",
+    "git_issue": "b46d46d"
   },
   "BUG-TASK-SHOWS-NO-FLAG-PREVIEW-GETARGUMENTCOMPLETIONS-NEVER-REGI": {
     "hash": "6d3aff7",
@@ -180,6 +507,86 @@
     "tags": [],
     "source": ".plan/tickets/BUG-task-shows-no-flag-preview-getargumentcompletions-never-regi.md",
     "status": "done"
+  },
+  "FEAT-ADD-A-DOC-VS-CONFIG-DRIFT-CHECK-ROSTER-PINS-PROFILE-REFS-SET": {
+    "hash": "d5814fc",
+    "git_issue": "d5814fc",
+    "extid": "FEAT-ADD-A-DOC-VS-CONFIG-DRIFT-CHECK-ROSTER-PINS-PROFILE-REFS-SET",
+    "type": "FEAT",
+    "title": "add a doc-vs-config drift check (roster pins, profile refs, setupVersion)",
+    "label": "feat",
+    "priority": "medium",
+    "epic": "",
+    "tags": [
+      "check-gate",
+      "docs"
+    ],
+    "source": ".plan/tickets/FEAT-add-a-doc-vs-config-drift-check-roster-pins-profile-refs-set.md",
+    "status": "Not Started"
+  },
+  "FEAT-ADD-DRY-RUN-AND-JSON-TO-THE-CHECK-GATES": {
+    "hash": "e0a24dc",
+    "git_issue": "e0a24dc",
+    "extid": "FEAT-ADD-DRY-RUN-AND-JSON-TO-THE-CHECK-GATES",
+    "type": "FEAT",
+    "title": "add --dry-run and --json to the check gates",
+    "label": "feat",
+    "priority": "medium",
+    "epic": "",
+    "tags": [
+      "check-gate",
+      "ci"
+    ],
+    "source": ".plan/tickets/FEAT-add-dry-run-and-json-to-the-check-gates.md",
+    "status": "Not Started"
+  },
+  "FEAT-ADD-JSON-OUTPUT-AND-SOURCE-PRIORITY-FILTERS-TO-FIND-WORK": {
+    "hash": "2fe3506",
+    "git_issue": "2fe3506",
+    "extid": "FEAT-ADD-JSON-OUTPUT-AND-SOURCE-PRIORITY-FILTERS-TO-FIND-WORK",
+    "type": "FEAT",
+    "title": "add --json output and --source/--priority filters to /find-work",
+    "label": "feat",
+    "priority": "low",
+    "epic": "",
+    "tags": [
+      "find-work",
+      "feature"
+    ],
+    "source": ".plan/tickets/FEAT-add-json-output-and-source-priority-filters-to-find-work.md",
+    "status": "done"
+  },
+  "FEAT-ADD-RECEIPT-QUERY-FILTER-FOR-STRUCTURED-LEDGER-ACCESS": {
+    "hash": "330257b",
+    "git_issue": "330257b",
+    "extid": "FEAT-ADD-RECEIPT-QUERY-FILTER-FOR-STRUCTURED-LEDGER-ACCESS",
+    "type": "FEAT",
+    "title": "add /receipt query <filter> for structured ledger access",
+    "label": "feat",
+    "priority": "medium",
+    "epic": "",
+    "tags": [
+      "receipt",
+      "feature"
+    ],
+    "source": ".plan/tickets/FEAT-add-receipt-query-filter-for-structured-ledger-access.md",
+    "status": "done"
+  },
+  "FEAT-FIND-WORK-DOES-NOT-SURFACE-ISSUE-ENTRIES-FROM-THE-RECEIPT": {
+    "hash": "bc2e474",
+    "git_issue": "bc2e474",
+    "extid": "FEAT-FIND-WORK-DOES-NOT-SURFACE-ISSUE-ENTRIES-FROM-THE-RECEIPT",
+    "type": "FEAT",
+    "title": "/find-work does not surface [[issue]] entries from the receipt",
+    "label": "feat",
+    "priority": "low",
+    "epic": "",
+    "tags": [
+      "find-work",
+      "receipt"
+    ],
+    "source": ".plan/tickets/FEAT-find-work-does-not-surface-issue-entries-from-the-receipt.md",
+    "status": "Not Started"
   },
   "FEAT-INTEGRATE-GIWT-CLI-INTO-OMP-PLUGIN-EXTENSION": {
     "hash": "50f4cac",
@@ -195,7 +602,7 @@
     "status": "done"
   },
   "FEAT-LEDGER-BRIDGE-V2-REWORK": {
-    "hash": "pending",
+    "hash": "ceaee03",
     "extid": "FEAT-LEDGER-BRIDGE-V2-REWORK",
     "type": "FEAT",
     "title": "ledger bridge v2 rework (local mirror + normalize-on-read)",
@@ -207,10 +614,11 @@
       "receipt"
     ],
     "source": ".plan/tickets/FEAT-ledger-bridge-v2-rework.md",
-    "status": "Not Started"
+    "status": "Not Started",
+    "git_issue": "ceaee03"
   },
   "FEAT-LEDGER-WATCHER-EVENT-DRIVEN": {
-    "hash": "pending",
+    "hash": "d05f579",
     "extid": "FEAT-LEDGER-WATCHER-EVENT-DRIVEN",
     "type": "FEAT",
     "title": "ledger watcher event-driven (createLedgerWatcher + plugin install)",
@@ -222,6 +630,23 @@
       "receipt"
     ],
     "source": ".plan/tickets/FEAT-ledger-watcher-event-driven.md",
+    "status": "Not Started",
+    "git_issue": "d05f579"
+  },
+  "FEAT-RECORD-AN-AUDIT-LOG-OF-EVASION-GUARD-BLOCKS-AND-ASKS": {
+    "hash": "6029693",
+    "git_issue": "6029693",
+    "extid": "FEAT-RECORD-AN-AUDIT-LOG-OF-EVASION-GUARD-BLOCKS-AND-ASKS",
+    "type": "FEAT",
+    "title": "record an audit log of evasion-guard blocks and asks",
+    "label": "feat",
+    "priority": "low",
+    "epic": "",
+    "tags": [
+      "hooks",
+      "observability"
+    ],
+    "source": ".plan/tickets/FEAT-record-an-audit-log-of-evasion-guard-blocks-and-asks.md",
     "status": "Not Started"
   },
   "FEAT-SURFACE-GIWT-RUN-RECORDS-IN-FIND-WORK-DISCOVERY": {
