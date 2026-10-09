@@ -1153,3 +1153,42 @@ describe("mcpIdentityReason", () => {
     ).toContain(IDENTITY_OVERRIDE_REASON);
   });
 });
+
+// === config.yml bashInterceptor: destructive-git ask-gate mirror ============
+describe("config.yml destructive-git ask-gate mirror", () => {
+  // BUG-CONFIG-YML-BASHINTERCEPTOR-DESTRUCTIVE-GIT-LINE-MISSES-FLAG-ORDER-VAR:
+  // the ask-gate line must be flag-order independent (same force/recursive
+  // discrimination as harness-evasion-guard's lookaheads): the old
+  // `rm\s+-rf` / `checkout\s+-f` literals let reordered flags slip.
+  test("blocks flag-order variants of rm/checkout force flags, keeps read-only forms", () => {
+    const yml = readFileSync(join(import.meta.dir, "../../../../..", "agent/config.yml"), "utf8");
+    const m = yml.match(/- pattern: "([^"]*filter-branch[^"]*)"/);
+    expect(m).toBeDefined();
+    // YAML double-quoted scalar: `\\` unescapes to a single regex backslash.
+    const mirror = new RegExp((m as RegExpMatchArray)[1].replace(/\\\\/g, "\\"));
+    // Flag-order variants + literal-order baselines hit the ask gate.
+    const blocked = [
+      "git rm -fr .",
+      "git rm -r -f .",
+      "git rm --force -r .",
+      "git checkout --force branch",
+      "git checkout -q -f branch",
+      "git rm -rf src/",
+      "git checkout -f branch",
+    ];
+    for (const cmd of blocked) expect(mirror.test(cmd), cmd).toBe(true);
+    // Read-only / index-only / branch-create forms stay allowed.
+    const allowed = [
+      "git rm -r --cached",
+      "git rm --cached f",
+      "git rm --cached src/foo.ts",
+      "git rm some-file.txt",
+      "git checkout -b x",
+      "git checkout main",
+      "git reflog show",
+      "git gc",
+      "git submodule status",
+    ];
+    for (const cmd of allowed) expect(mirror.test(cmd), cmd).toBe(false);
+  });
+});
