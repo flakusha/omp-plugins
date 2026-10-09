@@ -8,7 +8,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 const HOOKS_DIR = join(import.meta.dir, "..", "..", ".githooks");
 const IDENTITY_GATE_SH = join(HOOKS_DIR, "identity-gate.sh");
@@ -468,15 +468,27 @@ describe("commit-msg cross-repo drift pin", () => {
   // (message prefix, temp-file suffix, header text) previously crept in
   // undetected — pin whole-file byte-identity the same way giwt's
   // generators.test.ts pins identity-gate.sh/gate-env.sh to canonical bytes.
-  const GIWT_COMMIT_MSG = join(
-    import.meta.dir,
-    "..",
-    "..",
-    "..",
-    "giwt",
-    ".githooks",
-    "commit-msg",
-  );
+  // The giwt sibling repo sits beside the PRIMARY checkout, not beside this
+  // file: the old `import.meta.dir/../../..` climb only landed beside it by
+  // accident of depth in the primary checkout — from a `tree/<branch>` worktree
+  // the same climb stays inside the repo and looks for `<repo>/tree/giwt`
+  // (ENOENT). Resolve the primary repo root via git instead: from any
+  // worktree, `git rev-parse --git-common-dir` names the shared primary .git,
+  // whose parent is the directory holding the giwt sibling. GIWT_REPO_DIR
+  // overrides for exotic layouts (sibling not adjacent to the primary .git).
+  const GIWT_COMMIT_MSG = (() => {
+    const override = process.env.GIWT_REPO_DIR;
+    if (override) return join(override, ".githooks", "commit-msg");
+    const { stdout } = Bun.spawnSync(["git", "rev-parse", "--git-common-dir"], {
+      cwd: join(import.meta.dir, "..", ".."),
+    });
+    const commonDir = stdout.toString().trim();
+    if (!commonDir) throw new Error("git rev-parse --git-common-dir returned nothing");
+    // commonDir is the primary .git (relative ".git" in the primary checkout,
+    // absolute from a worktree); the giwt sibling sits beside the repo root
+    // that contains it, i.e. two levels up from the .git dir itself.
+    return join(resolve(dirname(dirname(resolve(commonDir)))), "giwt", ".githooks", "commit-msg");
+  })();
 
   test("omp-plugins and giwt copies are byte-identical", () => {
     expect(readFileSync(COMMIT_MSG, "utf8")).toBe(readFileSync(GIWT_COMMIT_MSG, "utf8"));
