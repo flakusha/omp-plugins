@@ -15,8 +15,10 @@
 //                                 `giwt new` / `giwt create` (the harness's
 //                                 native `rewriteGitWorktreeAdd` already
 //                                 handles clone-first materialization)
-//   git merge <src>            -> giwt merge <src>   (in-worktree cwd only)
-//   git rebase <target>        -> giwt rebase <target> (in-worktree cwd only)
+//   git merge <src>            -> no rewrite; giwt merge rebases the named
+//                                 worktree branch, plain-git semantics differ
+//   git rebase …               -> no rewrite; any positional rewrite inverts
+//                                 which branch is rebased (see classifySegment)
 //   git commit <args>          -> giwt git commit <args>  (P3; clean argv only)
 //                                 A commit reach in any OTHER shape (wrappers,
 //                                 `git -C/-c` globals, shell-string payloads,
@@ -164,10 +166,7 @@ export function resolveGiwtRerouteContext(cwd: string): GiwtRerouteContext {
  * pass-through. A raw `git commit` reach never passes silently: clean
  * argv rewrites to `giwt git commit`, every other shape blocks.
  */
-function classifySegment(
-  seg: string,
-  ctx: GiwtRerouteContext,
-): { replacement?: string; nudge?: string; block?: string } {
+function classifySegment(seg: string): { replacement?: string; nudge?: string; block?: string } {
   const commitBlock = (): { block: string } => ({ block: RAW_COMMIT_BLOCK });
   // Decoration prefixes (cd/pushd/set/noops) — leave for plain git + guard.
   if (stripChainPrefix(seg) !== seg) return commitReach(seg) ? commitBlock() : {};
@@ -202,7 +201,7 @@ function classifySegment(
   const commit = COMMIT_HEAD_RE.exec(core);
   if (commit?.[1]) return { replacement: `${envPrefix}giwt git ${commit[1]}` };
 
-  let m = /^git\s+worktree\s+(list|remove|prune|add)\b(.*)$/.exec(core);
+  const m = /^git\s+worktree\s+(list|remove|prune|add)\b(.*)$/.exec(core);
   if (m) {
     const op = m[1] ?? "";
     const rest = (m[2] ?? "").trim();
@@ -215,20 +214,16 @@ function classifySegment(
     return {};
   }
 
-  // P2: in-worktree rebase/merge — only rewrite when giwt's parser accepts
-  // the emitted args. giwt rebase <branch> [onto] takes positionals in that
-  // order; --onto is NOT a giwt flag. giwt merge <branch> <source> needs two
-  // positionals (current branch unknown without a git call). giwt remove
-  // takes a branch, not a path. All other shapes pass through.
-  if (ctx.inWorktree) {
-    // git rebase --onto <onto> <branch> → giwt rebase <branch> <onto>
-    m = /^git\s+rebase\s+--onto\s+(\S+)\s+(\S+)$/.exec(core);
-    if (m?.[1] && m?.[2]) {
-      return { replacement: `${envPrefix}giwt rebase ${m[2]} ${m[1]}` };
-    }
-    // git rebase <target> → cannot resolve current branch → pass through
-    // git merge <source> → cannot resolve current branch → pass through
-  }
+  // P2: in-worktree merge/rebase — pass through. `giwt rebase <branch> [onto]`
+  // rebases the NAMED branch (it cd's into that worktree), while
+  // `git rebase [--onto <onto>] <upstream>` rebases the CURRENT branch using
+  // <upstream> as the cutoff. Any positional rewrite therefore inverts the
+  // semantics (BUG-git-rebase-onto-rewrite-inverts-the-rebased-branch-semantic-:
+  // `git rebase --onto main feature` became `giwt rebase feature main`,
+  // silently rebasing the wrong branch), and resolving the current branch
+  // would need a git call the classifier cannot make. Plain git stays
+  // authoritative; the harness-evasion-guard still applies to evasion/chain
+  // forms (config.yml ask-gates do not cover rebase/merge).
   return {};
 }
 
@@ -271,7 +266,7 @@ export function giwtRerouteForCommand(
     const start = out.indexOf(seg, cursor);
     if (start < 0) return undefined;
     cursor = start + seg.length;
-    const verdict = classifySegment(seg, ctx);
+    const verdict = classifySegment(seg);
     if (verdict.block !== undefined) return { block: verdict.block };
     if (verdict.replacement !== undefined) {
       out = out.slice(0, start) + verdict.replacement + out.slice(cursor);
@@ -313,28 +308,6 @@ export default function (pi: HookAPI): void {
       return undefined;
     }
   });
-}
-
-/**
- * True when `rest` is exactly one shell word (no unquoted whitespace).
- * Quotes are counted, not stripped — the arg is reused verbatim.
- */
-function isSingleShellWord(rest: string): boolean {
-  let q: string | null = null;
-  for (let i = 0; i < rest.length; i++) {
-    const ch = rest[i];
-    if (ch === "\\") {
-      i++;
-      continue;
-    }
-    if (q) {
-      if (ch === q) q = null;
-      continue;
-    }
-    if (ch === "'" || ch === '"') q = ch;
-    else if (/\s/.test(ch ?? "")) return false;
-  }
-  return q === null;
 }
 
 /**

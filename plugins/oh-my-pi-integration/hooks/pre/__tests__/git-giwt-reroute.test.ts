@@ -124,7 +124,9 @@ describe("giwtRerouteForCommand — worktree P1 shapes", () => {
     expect(giwtRerouteForCommand("git worktree remove tree/wt-a", ROOT_CTX)).toBeUndefined();
     expect(giwtRerouteForCommand('git worktree remove "/tmp/a b"', ROOT_CTX)).toBeUndefined();
     expect(giwtRerouteForCommand("git worktree remove --force x", ROOT_CTX)).toBeUndefined();
-    expect(giwtRerouteForCommand("git worktree remove --force tree/wt-a", ROOT_CTX)).toBeUndefined();
+    expect(
+      giwtRerouteForCommand("git worktree remove --force tree/wt-a", ROOT_CTX),
+    ).toBeUndefined();
     expect(giwtRerouteForCommand("git worktree remove a b", ROOT_CTX)).toBeUndefined();
     expect(giwtRerouteForCommand("git worktree remove", ROOT_CTX)).toBeUndefined();
   });
@@ -251,15 +253,31 @@ describe("giwtRerouteForCommand — commit mapping (P3)", () => {
 });
 
 describe("giwtRerouteForCommand — in-worktree rebase (P2)", () => {
-  test("git rebase --onto <onto> <branch> rewrites to giwt rebase <branch> <onto>", () => {
-    // giwt rebase takes positionals as <branch> [onto] — swap git's
-    // --onto <onto> <branch> order. Evidence: giwt/src/commands/rebase.ts:25
-    expect(giwtRerouteForCommand("git rebase --onto main feature", WORKTREE_CTX)).toEqual({
-      command: "giwt rebase feature main",
-    });
-    expect(giwtRerouteForCommand("git rebase --onto origin/master dev", WORKTREE_CTX)).toEqual({
-      command: "giwt rebase dev origin/master",
-    });
+  test("git rebase --onto <onto> <branch> passes through (rewrite inverted the semantics)", () => {
+    // `git rebase --onto <onto> <upstream>` rebases the CURRENT branch using
+    // <upstream> as the cutoff; `giwt rebase <branch> [onto]` rebases the
+    // NAMED branch (it cd's into that worktree). The old positional swap
+    // (`giwt rebase feature main`) silently rebased the wrong branch, and the
+    // hook cannot resolve the current branch without a git call → pass
+    // through. Evidence: .tmp/probe-onto.ts — real-git sandbox shows
+    // `git rebase --onto main feature` moves HEAD (dev) and leaves feature
+    // untouched, while the rewrite touched feature instead.
+    expect(giwtRerouteForCommand("git rebase --onto main feature", WORKTREE_CTX)).toBeUndefined();
+    expect(
+      giwtRerouteForCommand("git rebase --onto origin/master dev", WORKTREE_CTX),
+    ).toBeUndefined();
+    // `--onto=<val>` flag form and the three-positional form (rebase <branch>
+    // after checking it out) pass through as well.
+    expect(giwtRerouteForCommand("git rebase --onto=main feature", WORKTREE_CTX)).toBeUndefined();
+    expect(
+      giwtRerouteForCommand("git rebase --onto main feature extra", WORKTREE_CTX),
+    ).toBeUndefined();
+    expect(
+      giwtRerouteForCommand("FOO=1 git rebase --onto main feature", WORKTREE_CTX),
+    ).toBeUndefined();
+    expect(
+      giwtRerouteForCommand("cd /repo && git rebase --onto main feature", WORKTREE_CTX),
+    ).toBeUndefined();
   });
 
   test("git rebase <target> passes through (current branch unresolvable)", () => {
