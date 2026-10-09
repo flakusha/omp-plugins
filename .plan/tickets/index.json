@@ -47,6 +47,22 @@
     "source": ".plan/tickets/BUG-check-rules-sync-does-not-validate-rule-conditions-compile-o.md",
     "status": "done"
   },
+  "BUG-CHECK-RULES-SYNC-VALIDATECONDITION-FALSE-POSITIVES-ON-YAML-A": {
+    "hash": "f65dcad",
+    "git_issue": "f65dcad",
+    "extid": "BUG-CHECK-RULES-SYNC-VALIDATECONDITION-FALSE-POSITIVES-ON-YAML-A",
+    "type": "BUG",
+    "title": "check-rules-sync validateCondition false-positives on YAML array conditions with regex escapes",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "",
+    "tags": [
+      "scripts",
+      "validation"
+    ],
+    "source": ".plan/tickets/BUG-check-rules-sync-validatecondition-false-positives-on-yaml-a.md",
+    "status": "Not Started"
+  },
   "BUG-CHECK-RUNNER-SUBPROCESSES-HAVE-NO-TIMEOUT-AND-CAN-HANG-THE-G": {
     "hash": "43f4ed1",
     "git_issue": "43f4ed1",
@@ -586,7 +602,7 @@
       "receipt"
     ],
     "source": ".plan/tickets/FEAT-find-work-does-not-surface-issue-entries-from-the-receipt.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "FEAT-INTEGRATE-GIWT-CLI-INTO-OMP-PLUGIN-EXTENSION": {
     "hash": "50f4cac",
