@@ -279,8 +279,18 @@ describe("evasionReason", () => {
       "git checkout -q -f branch",
     ];
     for (const cmd of destructive) {
-      expect(evasionReason(`cd /a && ${cmd}`), `chain: ${cmd}`).toContain(GIT_MUTATING_REASON);
-      expect(evasionReason(`bash -c "${cmd}"`), `shell: ${cmd}`).toContain(GIT_MUTATING_REASON);
+      // Every evasion reach must block: the sub alternation is interpolated
+      // into the chain/command/builtin/shell-c/full-path/global-option regexes.
+      for (const [label, reach] of [
+        ["chain", `cd /a && ${cmd}`],
+        ["shell", `bash -c "${cmd}"`],
+        ["command", `command ${cmd}`],
+        ["builtin", `builtin ${cmd}`],
+        ["full-path", `/usr/bin/${cmd}`],
+        ["git-C", `git -C /repo ${cmd.slice("git ".length)}`],
+      ] as const) {
+        expect(evasionReason(reach), `${label}: ${cmd}`).toContain(GIT_MUTATING_REASON);
+      }
     }
   });
 
@@ -290,6 +300,8 @@ describe("evasionReason", () => {
       "git gc",
       "git rm --cached src/foo.ts",
       "git rm -r --cached src/foo.ts",
+      "git rm -r src/",
+      "git rm -R src/",
       "git checkout branch",
       "git checkout -b feature-x",
       "git submodule status",
