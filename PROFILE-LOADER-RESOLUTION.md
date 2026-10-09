@@ -51,14 +51,11 @@ ship a layout that doesn't depend on the loader's resolution behavior.
 │   └── skills/
 │
 ├── profiles/
-│   ├── minimax/agent/                  # minimax profile (broken)
-│   │   ├── AGENTS.md                   ✓ loaded
-│   │   ├── config.yml                  ✓ loaded
-│   │   ├── agent.db                    ✓ isolated storage
-│   │   └── (no rules/, hooks/, extensions/, skills/)
-│   └── bytedance/agent/                # bytedance profile (same shape, same bug)
-│       ├── config.yml
-│       └── (no AGENTS.md, no rules/, hooks/, extensions/, skills/)
+│   └── minimax/agent/                  # minimax profile (broken)
+│       ├── AGENTS.md                   ✓ loaded
+│       ├── config.yml                  ✓ loaded
+│       ├── agent.db                    ✓ isolated storage
+│       └── (no rules/, hooks/, extensions/, skills/)
 │
 ├── plugins/
 │   └── oh-my-pi-integration.manifest   # manifest entries use agent/...
@@ -273,8 +270,8 @@ The four earlier rounds of advisory pressure pushed toward
   one profile.
 - It creates divergent state — every update to the canonical files has
   to be re-applied to every profile mirror.
-- bytedance profile has the same gap. Copying to one profile without
-  copying to the other leaves the same bug in bytedance.
+- A partial copy leaves the same gap elsewhere: copying to one profile
+  without copying to the others leaves the same bug in those profiles.
 - It violates the user's stated design intent for this repo: profiles
 
 
@@ -294,10 +291,10 @@ plugins/oh-my-pi-integration/
   package.json
 
 agent/
-  config.yml                  ← reference scaffold (uses setupVersion: 1)
+  config.yml                  ← reference scaffold (uses setupVersion: 2)
 
 profiles/
-  bytedance/agent/config.yml  ← per-profile config
+  glm/agent/config.yml        ← per-profile config (example)
 
 scripts/
   install.ts                  ← installer; current behavior is correct for
@@ -389,9 +386,7 @@ File the upstream issue first.
   to land at the correct default agent subdir.
 - 2026-08-25: `profiles/minimax/agent/{AGENTS.md,config.yml}` scaffolded
   in the repo from the live minimax config (model roles, theme,
-  advisor, compaction override). `profiles/bytedance/agent/config.yml`
-  comment line corrected to reflect the symlink-based design instead
-  of the stale "Inherits base" wording.
+  advisor, compaction override).
 - 2026-08-25: `scripts/check-rules-sync.sh` and `scripts/check-shipment.sh`
   both pass after the changes (75 rules, 150 laydown copies, 0
   shipment violations). Real install dry-run and live install verified
@@ -423,9 +418,8 @@ the named profile" trap.
 when any repo profile is unbootstrapped. The installer prints the exact
 bootstrap command for each missing profile and exits with code 4:
 
-ERROR: 2 profile(s) ship in this repo with no installable payload (no
+ERROR: 1 profile(s) ship in this repo with no installable payload (no
 config.yml / AGENTS.md in repo source, and no bootstrap dir on disk):
-       - bytedance
        - minimax
 
   Bootstrap with:  omp --profile <name> -p ""  or delete the profile
@@ -440,7 +434,6 @@ form works.
 
 1. **First**: bootstrap every profile that ships in `profiles/`:
    ```
-   omp --profile bytedance -p ""   # creates ~/.omp/profiles/bytedance/agent/
    omp --profile minimax  -p ""    # creates ~/.omp/profiles/minimax/agent/
    ```
 2. **Then**: install the bundle:
@@ -557,3 +550,11 @@ any live run.
   dir. The `--ignore-unbootstrapped-profiles` flag is gone. Profiles
   whose source dir is empty AND whose dst dir is missing still fail
   loudly with the bootstrap command printed.
+
+---
+
+- 2026-10-09: **Reference fix.** All references to a profile the repo
+  does not ship were removed (snapshot tree, don't-copy advisory,
+  decision log, installer-error example, bootstrap example);
+  `profiles/` ships only glm + minimax. Examples retargeted to minimax;
+  no behavioral claim changed.

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -15,6 +16,7 @@ import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import {
   assembleProfileConfig,
+  doReplaceDir,
   extensionCacheFiles,
   fileSha,
   findExtensionCacheDirs,
@@ -436,6 +438,30 @@ describe("parseArgs", () => {
       expect((err as InstallerError).message).toBe("--target requires a path");
     }
   });
+
+  test("--target=/path form sets target and targetExplicit", () => {
+    const flags = parseArgs(["--target=/foo/bar"], {});
+    expect(flags.target).toBe("/foo/bar");
+    expect(flags.targetExplicit).toBe(true);
+  });
+
+  test("--target= (empty value) raises a clear error", () => {
+    let err: unknown;
+    try {
+      parseArgs(["--target="], {});
+    } catch (caught) {
+      err = caught;
+    }
+    expect(err).toBeInstanceOf(InstallerError);
+    expect((err as InstallerError).exitCode).toBe(1);
+    expect((err as InstallerError).message).toContain("--target");
+  });
+
+  test("--target= form overrides PREFIX env", () => {
+    const flags = parseArgs(["--target=/explicit"], { PREFIX: "/from-env" });
+    expect(flags.target).toBe("/explicit");
+    expect(flags.targetExplicit).toBe(true);
+  });
 });
 
 // ---- fileSha / realpathMissing --------------------------------------------
@@ -651,5 +677,58 @@ describe("extension transpile-cache invalidation", () => {
     writeFileSync(join(cacheDir, "legacy-pi-extension-cache.db"), "fresh");
     await runInstall(["--target", t]);
     expect(readFileSync(join(cacheDir, "legacy-pi-extension-cache.db"), "utf8")).toBe("fresh");
+  });
+});
+
+describe("doReplaceDir rollback", () => {
+  test("restores dst from .bak and rethrows when cpSync fails", () => {
+    const t = tempDir("rollback-");
+    const dst = join(t, "pkg");
+    const src = join(t, "src");
+    mkdirSync(dst, { recursive: true });
+    mkdirSync(src, { recursive: true });
+    writeFileSync(join(dst, "old.ts"), "old");
+    writeFileSync(join(src, "new.ts"), "new");
+    // Make src unreadable so cpSync throws EACCES
+    chmodSync(src, 0o000);
+    const ctx = {
+      flags: { dryRun: false, force: false },
+      deps: { out: () => {}, err: () => {} },
+      target: t,
+    } as unknown as Parameters<typeof doReplaceDir>[0];
+    let threw = false;
+    try {
+      doReplaceDir(ctx, src, dst, "pkg", "update");
+    } catch {
+      threw = true;
+    } finally {
+      chmodSync(src, 0o755);
+    }
+    expect(threw).toBe(true);
+    // dst restored from .bak
+    expect(existsSync(join(dst, "old.ts"))).toBe(true);
+    expect(existsSync(join(dst, "new.ts"))).toBe(false);
+    // .bak cleaned up
+    expect(existsSync(`${dst}.bak`)).toBe(false);
+  });
+
+  test("succeeds normally when cpSync works", () => {
+    const t = tempDir("rollback-ok-");
+    const dst = join(t, "pkg");
+    const src = join(t, "src");
+    mkdirSync(dst, { recursive: true });
+    mkdirSync(src, { recursive: true });
+    writeFileSync(join(dst, "old.ts"), "old");
+    writeFileSync(join(src, "new.ts"), "new");
+    const ctx = {
+      flags: { dryRun: false, force: false },
+      deps: { out: () => {}, err: () => {} },
+      target: t,
+    } as unknown as Parameters<typeof doReplaceDir>[0];
+    const result = doReplaceDir(ctx, src, dst, "pkg", "update");
+    expect(result).toBe(true);
+    expect(existsSync(join(dst, "new.ts"))).toBe(true);
+    expect(existsSync(join(dst, "old.ts"))).toBe(false);
+    expect(existsSync(`${dst}.bak`)).toBe(false);
   });
 });

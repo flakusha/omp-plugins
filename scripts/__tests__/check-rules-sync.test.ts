@@ -94,7 +94,7 @@ describe("validateRule", () => {
   });
 
   test("renders an absent name python-style as None", () => {
-    const text = `---\ndescription: d\ncondition: c\nscope: [text]\n---\n`;
+    const text = `---\ndescription: d\ncondition: c\nscope: [text]\n---\nbody\n`;
     expect(validateRule("sample-rule.md", text)).toEqual([
       "FAIL sample-rule.md: frontmatter name None != filename stem 'sample-rule'",
     ]);
@@ -131,13 +131,56 @@ describe("validateRule", () => {
   });
 
   test("emits failures in the .sh check order", () => {
-    const text = `---\nname: other\nscope: []\n---\n`;
+    const text = `---\nname: other\nscope: []\n---\nbody\n`;
     expect(validateRule("x.md", text)).toEqual([
       "FAIL x.md: frontmatter name 'other' != filename stem 'x'",
       "FAIL x.md: missing description",
       "FAIL x.md: missing condition",
       "FAIL x.md: missing/empty scope",
     ]);
+  });
+
+  test("flags a condition that does not compile as regex", () => {
+    const text = ruleText("s", { condition: "(unclosed" });
+    const failures = validateRule("s.md", text);
+    expect(failures.some((f) => f.includes("does not compile as regex"))).toBe(true);
+  });
+
+  test("accepts a condition with bare .* (valid regex)", () => {
+    const text = ruleText("s", { condition: ".*dangerous" });
+    expect(validateRule("s.md", text)).toEqual([]);
+  });
+
+  test("accepts a condition with unanchored lookahead (valid regex)", () => {
+    const text = ruleText("s", { condition: "(?=foo)" });
+    expect(validateRule("s.md", text)).toEqual([]);
+  });
+
+  test("accepts a condition with greedy [\\s\\S]* lead (valid regex)", () => {
+    const text = ruleText("s", { condition: "(?=[\\s\\S]*foo)" });
+    expect(validateRule("s.md", text)).toEqual([]);
+  });
+
+  test("flags an empty rule body after frontmatter", () => {
+    const text = `---\nname: s\ndescription: d\ncondition: c\nscope: [text]\n---\n\n`;
+    const failures = validateRule("s.md", text);
+    expect(failures.some((f) => f.includes("empty rule body"))).toBe(true);
+  });
+
+  test("accepts a well-formed condition", () => {
+    const text = ruleText("s", { condition: "^foo\\d+$" });
+    expect(validateRule("s.md", text)).toEqual([]);
+  });
+
+  test("accepts a JSON array of valid regex patterns", () => {
+    const text = ruleText("s", { condition: '["^foo", "bar$"]' });
+    expect(validateRule("s.md", text)).toEqual([]);
+  });
+
+  test("flags an invalid pattern inside a JSON array condition", () => {
+    const text = ruleText("s", { condition: '["^foo", "(unclosed"]' });
+    const failures = validateRule("s.md", text);
+    expect(failures.some((f) => f.includes("does not compile as regex"))).toBe(true);
   });
 });
 

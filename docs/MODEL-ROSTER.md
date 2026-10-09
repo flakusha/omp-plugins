@@ -39,8 +39,7 @@ the shared catalog refreshes in the background.
   Pinned here: glm — `plan` glm-5.3:high, `commit` mimo-v2.6-flash:off,
   `memory`/`judge` glm-5.3-flash:off, `vision` glm-4.6v-flash (free,
   image-capable); minimax — `plan` M3:high, `commit`/`memory`
-  M2.5-lightning:off, `judge` M2.7-highspeed:low, `vision`
-  opencode-go/glm-5.3-flash.
+  M2.5-lightning:off, `judge` M2.7-highspeed:low.
   Unpinned on purpose: `task` (role-derived patterns feed the load-spread
   classifier; pinning would freeze every spawn), `web` (no roster model
   declares `webSearch`), `image`/`speech`/`dictation` (no roster models of
@@ -73,7 +72,7 @@ the shared catalog refreshes in the background.
   Pin tiers per profile via `task.agentModelOverrides` — this repo pins
   `sonic` to the mechanical tier (`opencode-go/mimo-v2.6-flash:low` on glm —
   cheapest gateway tier at $0.14/$0.28 per Mtok, 1M ctx; qwen3.8-flash is
-  NOT budget, $0.15/$0.47 — and `minimax-code/MiniMax-M2.5-lightning:low` on
+  NOT budget, $0.15/$0.47 — and `minimax-code/MiniMax-M2.7-highspeed:low` on
   minimax, good enough for small tasks; minimax-code prices unreliable);
   `good` stays on the inherit-strong default.
   Alternates: `opencode-go/deepseek-v4.1-flash` ($0.15/$0.60).
