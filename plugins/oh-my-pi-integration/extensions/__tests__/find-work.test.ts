@@ -1131,6 +1131,66 @@ describe("receiptTickets", () => {
       title: "Simple task",
     });
   });
+
+  test("open [[issue]] entries surface as bug tickets with the value as title", () => {
+    const dir = tempDir("fw-issue-open-");
+    mkdirSync(join(dir, ".omp"), { recursive: true });
+    writeFileSync(
+      join(dir, ".omp", "receipt.toml"),
+      '[[job]]\nB-02 = "fix the crash"\n[[issue]]\ntooling = "failed to access report.json"\n',
+    );
+    const tickets = receiptTickets(dir);
+    expect(tickets).toHaveLength(2);
+    // Job path unchanged: raw firstKey id, prefix-derived kind, own title.
+    expect(tickets[0]).toMatchObject({ id: "B-02", title: "fix the crash", kind: "bug" });
+    expect(tickets[1]).toMatchObject({
+      id: "issue-tooling",
+      title: "failed to access report.json",
+      source: "receipt",
+      kind: "bug",
+      priority: "P3",
+      domain: "receipt",
+    });
+  });
+
+  test("done and postponed [[issue]] entries stay hidden", () => {
+    const dir = tempDir("fw-issue-done-");
+    mkdirSync(join(dir, ".omp"), { recursive: true });
+    writeFileSync(
+      join(dir, ".omp", "receipt.toml"),
+      '[[issue]]\ntooling = "failed alpha"\nstate = "finished"\n' +
+        '[[issue]]\nci = "flaky runner"\nstate = "postponed"\n' +
+        '[[issue]]\ndocs = "broken link"\n',
+    );
+    const tickets = receiptTickets(dir);
+    expect(tickets).toHaveLength(1);
+    expect(tickets[0]).toMatchObject({ id: "issue-docs", title: "broken link", kind: "bug" });
+  });
+
+  test("duplicate issue firstKeys get unique disambiguated ids, own titles", () => {
+    const dir = tempDir("fw-issue-collide-");
+    mkdirSync(join(dir, ".omp"), { recursive: true });
+    writeFileSync(
+      join(dir, ".omp", "receipt.toml"),
+      '[[issue]]\ntooling = "failed alpha"\n[[issue]]\ntooling = "failed beta"\n',
+    );
+    const tickets = receiptTickets(dir);
+    expect(tickets.map((t) => t.id)).toEqual(["issue-tooling", "issue-tooling-2"]);
+    expect(tickets.map((t) => t.title)).toEqual(["failed alpha", "failed beta"]);
+  });
+
+  test("a derived issue id never shadows a job id", () => {
+    const dir = tempDir("fw-issue-shadow-");
+    mkdirSync(join(dir, ".omp"), { recursive: true });
+    writeFileSync(
+      join(dir, ".omp", "receipt.toml"),
+      '[[job]]\nissue-tooling = "legacy job"\n[[issue]]\ntooling = "failed gamma"\n',
+    );
+    const tickets = receiptTickets(dir);
+    expect(tickets.map((t) => t.id)).toEqual(["issue-tooling", "issue-tooling-2"]);
+    expect(tickets[0]).toMatchObject({ title: "legacy job" });
+    expect(tickets[1]).toMatchObject({ title: "failed gamma" });
+  });
 });
 
 describe("STATUS_DONE_RE giwt status vocabulary", () => {

@@ -5,7 +5,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import type { ReceiptDoc } from "../../receipt/receipt";
+import type { ReceiptDoc, ReceiptEntry } from "../../receipt/receipt";
 import { DEFAULT_STATE, parseReceipt } from "../../receipt/receipt";
 import { KEY_RE, normalizeKey, unquote } from "../../receipt/receipt-parse";
 import { resolveGiwtConfig, resolvePlanDir } from "../../util/giwt-config";
@@ -24,11 +24,18 @@ import {
 import { buildTierPriorityMap } from "./priority-tiers";
 import type { TicketKind, WorkTicket } from "./types";
 
-/** Value of the entry's first `key =` line inside the ledger, unquoted. */
-function receiptEntryTitle(doc: ReceiptDoc, firstKey: string): string {
+/**
+ * Value of the entry's first `key =` line inside the ledger, unquoted.
+ * With `entry`, the scan is scoped to that entry's block — required when two
+ * entries share a firstKey (duplicate `[[issue]]` labels) so each keeps its
+ * own value as the title instead of the first block's.
+ */
+function receiptEntryTitle(doc: ReceiptDoc, firstKey: string, entry?: ReceiptEntry): string {
   const normalizedFirstKey = normalizeKey(firstKey);
-  for (const line of doc.lines) {
-    const m = KEY_RE.exec(line);
+  const from = entry?.start ?? 0;
+  const to = entry?.end ?? doc.lines.length - 1;
+  for (let i = from; i <= to; i++) {
+    const m = KEY_RE.exec(doc.lines[i] ?? "");
     if (m?.[1] && normalizeKey(m[1]) === normalizedFirstKey) {
       const raw = m[2] ?? "";
       const unquoted = unquote(raw).trim();
@@ -38,25 +45,62 @@ function receiptEntryTitle(doc: ReceiptDoc, firstKey: string): string {
   return firstKey;
 }
 
-/** Open (non-finished) ledger jobs become receipt tickets. */
+/**
+ * Unique roster id for an issue entry: `issue-<firstKey>`, then `-2`, `-3`, …
+ * on collision — issue firstKeys are short labels (`tooling`), not unique ids.
+ * `used` holds every job id plus already-assigned issue ids.
+ */
+function issueEntryId(firstKey: string, used: Set<string>): string {
+  const base = `issue-${firstKey}`;
+  let id = base;
+  for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
+  used.add(id);
+  return id;
+}
+
+/**
+ * Open (non-finished) ledger jobs become receipt tickets; open `[[issue]]`
+ * entries surface as bug tickets (issue rows record observed defects, and the
+ * roster's downstream kind filters already understand `bug`). Issue ids are
+ * derived (`issue-<firstKey>`, `-2`… on collision) because issue firstKeys
+ * are labels, not ids — `used` is seeded with every job id first so a derived
+ * id never shadows a job's raw id, regardless of document order.
+ */
 export function receiptTickets(root: string): WorkTicket[] {
   const path = resolveGiwtConfig(root).receiptPath;
   if (!existsSync(path)) return [];
   const doc = parseReceipt(readFileSync(path, "utf8"));
+  const used = new Set(
+    doc.entries.flatMap((e) => (e.table === "job" && e.firstKey ? [e.firstKey] : [])),
+  );
   const tickets: WorkTicket[] = [];
   for (const entry of doc.entries) {
-    if (entry.table !== "job" || !entry.firstKey) continue;
-    const state = (entry.state ?? DEFAULT_STATE).trim().toLowerCase();
-    if (state === "finished") continue;
-    const title = receiptEntryTitle(doc, entry.firstKey);
-    tickets.push({
-      id: entry.firstKey,
-      title,
-      source: "receipt",
-      kind: kindFromReceiptId(entry.firstKey),
-      priority: DEFAULT_PRIORITY,
-      domain: "receipt",
-    });
+    if (!entry.firstKey) continue;
+    const state = (entry.state ?? DEFAULT_STATE).trim();
+    if (entry.table === "job") {
+      if (state.toLowerCase() === "finished") continue;
+      const title = receiptEntryTitle(doc, entry.firstKey);
+      tickets.push({
+        id: entry.firstKey,
+        title,
+        source: "receipt",
+        kind: kindFromReceiptId(entry.firstKey),
+        priority: DEFAULT_PRIORITY,
+        domain: "receipt",
+      });
+    } else {
+      // Terminal issues (done/postponed/finished/… via the shared
+      // STATUS_DONE_RE vocabulary) are not work; open ones are.
+      if (STATUS_DONE_RE.test(state)) continue;
+      tickets.push({
+        id: issueEntryId(entry.firstKey, used),
+        title: receiptEntryTitle(doc, entry.firstKey, entry),
+        source: "receipt",
+        kind: "bug",
+        priority: DEFAULT_PRIORITY,
+        domain: "receipt",
+      });
+    }
   }
   return tickets;
 }
