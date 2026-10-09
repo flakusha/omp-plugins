@@ -1,0 +1,13 @@
+# Bun test runner config.
+#
+# `giwt new` checks worktrees out under the configured worktree dir
+# (giwt.toml paths.tree, default "tree" — see giwt src/utils/settings.ts).
+# Each worktree contains a full copy of the test suite; without this
+# exclusion `bun test` from the primary checkout discovers those copies and
+# runs the whole suite once per worktree (spurious cross-branch failures,
+# and check-coverage refusing to evaluate on the polluted child exit).
+#
+# Keep in sync with paths.tree: bunfig has no templating, so the glob below
+# must match the worktree dir giwt is configured to use.
+[test]
+pathIgnorePatterns = ["tree/**"]
