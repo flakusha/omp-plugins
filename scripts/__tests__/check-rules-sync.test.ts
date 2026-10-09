@@ -182,6 +182,22 @@ describe("validateRule", () => {
     const failures = validateRule("s.md", text);
     expect(failures.some((f) => f.includes("does not compile as regex"))).toBe(true);
   });
+
+  test("accepts a JSON array condition whose elements carry regex escapes", () => {
+    const condition = String.raw`["user\\.name=", "--author=", "commit\\.gpgsign\\s*=\\s*false"]`;
+    expect(validateRule("s.md", ruleText("s", { condition }))).toEqual([]);
+  });
+
+  test("accepts a single-quoted YAML array condition with literal regex escapes", () => {
+    const condition = String.raw`['^(?=[\s\S]*foo)', 'commit\.gpgsign\s*=\s*false']`;
+    expect(validateRule("s.md", ruleText("s", { condition }))).toEqual([]);
+  });
+
+  test("flags an invalid pattern inside a single-quoted YAML array condition", () => {
+    const condition = String.raw`['^foo', '(unclosed']`;
+    const failures = validateRule("s.md", ruleText("s", { condition }));
+    expect(failures.some((f) => f.includes("does not compile as regex"))).toBe(true);
+  });
 });
 
 describe("checkSchemaEntries / schemaSummary", () => {
@@ -219,6 +235,25 @@ describe("check-rules-sync CLI", () => {
       expect(r.stderr).toContain("ERROR: rules schema broken");
       expect(r.stdout).toContain("FAIL bad.md: frontmatter name 'mismatch' != filename stem 'bad'");
       expect(r.stdout).toContain("checked 2 rules, 1 failures");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("accepts a YAML array condition with regex escapes on a fixture repo", async () => {
+    const root = mkdtempSync(join(tmpdir(), "rules-sync-test-"));
+    try {
+      const rules = join(root, "plugins", "oh-my-pi-integration", "rules");
+      mkdirSync(rules, { recursive: true });
+      writeFileSync(
+        join(rules, "yaml-array.md"),
+        ruleText("yaml-array", {
+          condition: String.raw`['^(?=[\s\S]*foo)', 'commit\.gpgsign\s*=\s*false']`,
+        }),
+      );
+      const r = await runCli("check-rules-sync.ts", ["--schema-only"], { root });
+      expect(r.code).toBe(0);
+      expect(r.stdout).toContain("checked 1 rules, 0 failures");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

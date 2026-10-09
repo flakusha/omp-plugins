@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // check-rules-sync.ts — validate the universal rules bundle (schema + laydown).
 //
-// TS port of scripts/check-rules-sync.sh (bun >= 1.4, node: builtins only).
+// TS port of scripts/check-rules-sync.sh (bun >= 1.4; node: builtins + `yaml`).
 //
 //   1. Schema: every plugins/oh-my-pi-integration/rules/*.md carries the
 //      frontmatter contract — `name` equals the filename stem, non-empty
@@ -23,6 +23,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parse as parseYaml } from "yaml";
 import { formatTimeoutMessage, spawnWithTimeout } from "./spawn-timeout";
 
 const REPO_ROOT = process.env.OMP_CHECKS_ROOT ?? join(import.meta.dir, "..");
@@ -71,17 +72,21 @@ export function scopeItemsOf(scopeRaw: string): string[] {
   return items;
 }
 
-/** Parse a condition field: JSON array of regex strings or a single regex string. */
+/** Parse a condition field: YAML/JSON array of regex strings or a single regex string. */
 function parseConditionField(raw: string): string[] {
   const trimmed = raw.trim();
   if (trimmed.startsWith("[")) {
     try {
-      const parsed = JSON.parse(trimmed);
+      // YAML is a superset of JSON, so JSON arrays and YAML-only forms
+      // (single-quoted strings, plain flow scalars) both parse here. A value
+      // that is not a YAML flow sequence falls through and is validated as
+      // one regex, exactly like a scalar condition.
+      const parsed = parseYaml(trimmed);
       if (Array.isArray(parsed)) {
         return parsed.filter((x: unknown) => typeof x === "string") as string[];
       }
     } catch {
-      // Not valid JSON — treat as plain string
+      // Not parseable as YAML — treat as plain string
     }
   }
   return [trimmed];
