@@ -208,19 +208,26 @@ function classifySegment(
     const rest = (m[2] ?? "").trim();
     if (op === "list" && rest === "") return { replacement: `${envPrefix}giwt list` };
     if (op === "prune" && rest === "") return { replacement: `${envPrefix}giwt cleanup` };
-    if (op === "remove" && rest !== "" && isSingleShellWord(rest)) {
-      return { replacement: `${envPrefix}giwt remove ${rest}` };
-    }
+    // giwt remove takes a BRANCH name, not a worktree path. A path cannot be
+    // losslessly inverted to a branch without a git call, so pass through.
+    // (git worktree remove <path> runs as plain git — the user's responsibility.)
     if (op === "add") return { nudge: WORKTREE_ADD_NUDGE };
     return {};
   }
 
-  // P2: in-worktree merge/rebase onto a single named target.
+  // P2: in-worktree rebase/merge — only rewrite when giwt's parser accepts
+  // the emitted args. giwt rebase <branch> [onto] takes positionals in that
+  // order; --onto is NOT a giwt flag. giwt merge <branch> <source> needs two
+  // positionals (current branch unknown without a git call). giwt remove
+  // takes a branch, not a path. All other shapes pass through.
   if (ctx.inWorktree) {
-    m = /^git\s+merge\s+([^\s-]\S*)$/.exec(core);
-    if (m?.[1]) return { replacement: `${envPrefix}giwt merge ${m[1]}` };
-    m = /^git\s+rebase\s+([^\s-]\S*)$/.exec(core);
-    if (m?.[1]) return { replacement: `${envPrefix}giwt rebase ${m[1]}` };
+    // git rebase --onto <onto> <branch> → giwt rebase <branch> <onto>
+    m = /^git\s+rebase\s+--onto\s+(\S+)\s+(\S+)$/.exec(core);
+    if (m?.[1] && m?.[2]) {
+      return { replacement: `${envPrefix}giwt rebase ${m[2]} ${m[1]}` };
+    }
+    // git rebase <target> → cannot resolve current branch → pass through
+    // git merge <source> → cannot resolve current branch → pass through
   }
   return {};
 }

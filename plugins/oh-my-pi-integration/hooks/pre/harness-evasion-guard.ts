@@ -121,10 +121,17 @@ const GIT_CONFIG_FLAGS =
 const GIT_CONFIG_MUTATION =
   "(?:(?:set|unset|edit|rename-section|remove-section)\\b|--add\\b|--replace-all\\b|--unset\\b|--unset-all\\b|--remove-section\\b|--rename-section\\b|--edit\\b|-e\\b|(?!(?:get|list)\\b)(?![^\\s\"'>]*>)[^\\s-][^\\s]*\\s+(?!-)(?![^\\s\"'>]*>)(?:[^\\s\"']+|\"[^\"]*\"|'[^']*'))";
 const GIT_MUTATING_SUB =
-  "push\\b" +
-  "|stash\\b(?!\\s+(?:push\\b(?:\\s+--\\s+\\S|\\s+--include-untracked\\b)|list\\b|show\\b))" +
+  "push\\b(?!\\s+--dry-run)(?!\\s+(-h|--help)\\b)" +
+  "|stash\\b(?!\\s+(?:push\\b(?:\\s+--(?!include-untracked\\b)\\s+\\S|\\s+--include-untracked\\b\\s+--\\s+\\S)|list\\b|show\\b))" +
   "|reset\\s+--hard\\b" +
   "|clean\\s+-f?d\\b" +
+  "|filter-branch\\b" +
+  "|reflog\\s+expire\\b" +
+  "|gc\\s+--prune=now\\b" +
+  "|update-ref\\s+-d\\b" +
+  "|rm\\s+-rf\\b" +
+  "|checkout\\s+-f\\b" +
+  "|submodule\\s+deinit\\b" +
   "|" +
   GIT_BRANCH_BLOCK +
   "|commit\\s+--amend\\b" +
@@ -330,17 +337,16 @@ function stripDirectoryPrefix(head: string): string {
 function isChainOnlyNoop(head: string): boolean {
   return /^\s*(?::|\btrue\b|\bfalse\b)\s*$/i.test(head) || /^\s*set\b/.test(head);
 }
-const GIT_GLOBAL_FLAG_WITH_ARG = /(?:^|\s)(?:-C|-c)\s+(?:"[^"]*"|'[^']*'|\S+)/g;
-const GIT_GLOBAL_FLAG_EQ =
-  /(?:^|\s)--[a-z][-a-z0-9]*=[^\s'"]*(?:"[^"]*"|'[^']*'|[^\s'"\\]*(?:\\.[^\s'"]*)*)/g;
-const GIT_GLOBAL_FLAG_BARE =
-  /(?:^|\s)(?:-P|--paginate|--no-pager|--bare|--no-replace-objects|--help|--version|-h)\b/g;
+// Only strip global options that appear between `git` and the subcommand.
+// Options after the subcommand (e.g. `git push -h`, `git reflog expire --expire=now`)
+// are subcommand flags, not global options — stripping them would create false positives.
+// `-h`/`--help`/`--version` are excluded: they cause git to show help/version, not
+// execute the subcommand, so they don't disguise mutating subcommands.
+const GIT_PREFIX_OPTIONS =
+  /(\bgit)\s+((?:(?:-C|-c)\s+(?:"[^"]*"|'[^']*'|\S+)|--[a-z][-a-z0-9]*=[^\s'"]*(?:"[^"]*"|'[^']*'|[^\s'"\\]*(?:\\.[^\s'"]*)*)|(?:-P|--paginate|--no-pager|--bare|--no-replace-objects)\b\s*)+)/g;
 
 export function stripGitOptionPrefix(seg: string): string {
-  return seg
-    .replace(GIT_GLOBAL_FLAG_WITH_ARG, " ")
-    .replace(GIT_GLOBAL_FLAG_EQ, " ")
-    .replace(GIT_GLOBAL_FLAG_BARE, " ");
+  return seg.replace(GIT_PREFIX_OPTIONS, "$1 ");
 }
 
 export const EVASION_REASON =
@@ -358,7 +364,8 @@ export const CHAIN_REASON =
 
 export const GIT_MUTATING_REASON =
   "git mutating subcommand (`push`/`stash`/`reset --hard`/`clean -fd`/`branch -D`/" +
-  "`commit --amend`/persistent `config` write) reached via an evasion or chain form the line-anchored " +
+  "`commit --amend`/`filter-branch`/`reflog expire`/`gc --prune=now`/`update-ref -d`/" +
+  "`rm -rf`/`checkout -f`/`submodule deinit`/persistent `config` write) reached via an evasion or chain form the line-anchored " +
   "bashInterceptor misses. Read-only inspection (`git status`/`git log`/`git diff`) " +
   "stays allowed; mutating operations need the user.";
 
@@ -382,6 +389,20 @@ const GIT_FIX: Record<string, string> = {
   "branch -D":
     "force branch deletion is irreversible — `git branch -d <branch>` (merged-only) is allowed; force-deleting needs the user (ask).",
   "commit --amend":
+    "irreversible history mutation — inspect with `git status`/`git log`/`git diff` and ask the user before destroying state.",
+  "filter-branch":
+    "irreversible history mutation — inspect with `git status`/`git log`/`git diff` and ask the user before destroying state.",
+  "reflog expire":
+    "irreversible history mutation — inspect with `git status`/`git log`/`git diff` and ask the user before destroying state.",
+  "gc --prune=now":
+    "irreversible history mutation — inspect with `git status`/`git log`/`git diff` and ask the user before destroying state.",
+  "update-ref -d":
+    "irreversible history mutation — inspect with `git status`/`git log`/`git diff` and ask the user before destroying state.",
+  "rm -rf":
+    "irreversible history mutation — inspect with `git status`/`git log`/`git diff` and ask the user before destroying state.",
+  "checkout -f":
+    "irreversible history mutation — inspect with `git status`/`git log`/`git diff` and ask the user before destroying state.",
+  "submodule deinit":
     "irreversible history mutation — inspect with `git status`/`git log`/`git diff` and ask the user before destroying state.",
 };
 

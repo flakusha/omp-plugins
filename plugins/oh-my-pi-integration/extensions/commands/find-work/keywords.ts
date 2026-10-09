@@ -89,8 +89,18 @@ export const NUMBERED_LINE_RE = /^\s*(?:#?(\d+)[.)]?\s+)(\S.*)$/;
 export const HEADING_RE = /^#\s+(.+)$/;
 export const STATUS_LINE_RE =
   /^\s*(?:[-*>]\s*)?(?:\*\*)?\s*status\s*(?:\*\*)?\s*[:=]\s*(?:\*\*)?\s*(.+?)\s*(?:\*\*)?\s*$/i;
-export const STATUS_DONE_RE =
-  /^\s*(?:[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]+\s*|\[[^\]]*\]\s*|~~?\s*)*(done|fixed|complete[ds]?|closed|shipped|applied|finished|resolved|postponed|won'?t\s*(?:fix|do)|not-a-bug|duplicate(?:-of)?[\w.-]*)\b/iu;
+/** Shared done-vocabulary: union of all terminal-status words recognized by both
+ *  /bookkeep (DONE_LEAD_RE) and /find-work (STATUS_DONE_RE). Single source of truth —
+ *  each site applies its own anchoring/line-selection behavior around this vocabulary. */
+export const DONE_VOCABULARY =
+  "done|fixed|complete[ds]?|closed|shipped|applied|finished|resolved|postponed|won'?t\\s*(?:fix|do)|not-a-bug|duplicate(?:-of)?[\\w.-]*|deferred|cancelled|abandoned";
+
+export const STATUS_DONE_RE = new RegExp(
+  "^\\s*(?:[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]+\\s*|\\[[^\\]]*\\]\\s*|~~?\\s*)*(" +
+    DONE_VOCABULARY +
+    ")\\b",
+  "iu",
+);
 export const KEY_VALUE_RE = /^\s*([A-Za-z][\w-]*)\s*=\s*(.+)$/;
 /**
  * `verified-at: <ISO-8601>` line — explicit freshness marker on evidence

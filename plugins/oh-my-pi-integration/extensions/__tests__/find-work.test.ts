@@ -868,6 +868,51 @@ describe("receiptTickets", () => {
   test("missing ledger yields nothing", () => {
     expect(receiptTickets(tempDir("fw-noreceipt-"))).toEqual([]);
   });
+
+  test("F6: quoted key yields unquoted VALUE as title", () => {
+    const dir = tempDir("fw-f6-quoted-");
+    mkdirSync(join(dir, ".omp"), { recursive: true });
+    writeFileSync(
+      join(dir, ".omp", "receipt.toml"),
+      '[[job]]\n"F-02" = "Implement feature X"\nstate = "open"\n',
+    );
+    const tickets = receiptTickets(dir);
+    expect(tickets).toHaveLength(1);
+    expect(tickets[0]).toMatchObject({
+      id: "F-02",
+      title: "Implement feature X",
+    });
+  });
+
+  test("F6: dotted key yields unquoted VALUE as title", () => {
+    const dir = tempDir("fw-f6-dotted-");
+    mkdirSync(join(dir, ".omp"), { recursive: true });
+    writeFileSync(
+      join(dir, ".omp", "receipt.toml"),
+      '[[job]]\nfeat.login = "Fix login bug"\nstate = "open"\n',
+    );
+    const tickets = receiptTickets(dir);
+    expect(tickets).toHaveLength(1);
+    expect(tickets[0]).toMatchObject({
+      id: "feat.login",
+      title: "Fix login bug",
+    });
+  });
+
+  test("F6: bare key behavior unchanged", () => {
+    const dir = tempDir("fw-f6-bare-");
+    mkdirSync(join(dir, ".omp"), { recursive: true });
+    writeFileSync(
+      join(dir, ".omp", "receipt.toml"),
+      '[[job]]\nF-01 = "Simple task"\nstate = "open"\n',
+    );
+    const tickets = receiptTickets(dir);
+    expect(tickets).toHaveLength(1);
+    expect(tickets[0]).toMatchObject({
+      id: "F-01",
+      title: "Simple task",
+    });
+  });
 });
 
 describe("STATUS_DONE_RE giwt status vocabulary", () => {
