@@ -12,9 +12,14 @@ import type { FindWorkArgs, LabeledTicket, WorkSources, WorkTicket } from "./typ
 // Filtering + prompts
 // ---------------------------------------------------------------------------
 
-/** Kind filter, then whole-query substring filter over id+title. */
+/** Source/priority/kind filters, then whole-query substring filter over
+ * id+title. `--source`/`--priority` accumulate across repeats (FEAT
+ * add-json-output-and-source-priority-filters-to-find-work); runs first in
+ * the present pipeline, before demote/cap/render. */
 export function filterTickets(tickets: WorkTicket[], args: FindWorkArgs): WorkTicket[] {
   return tickets.filter((t) => {
+    if (args.sources.length > 0 && !args.sources.includes(t.source)) return false;
+    if (args.priorities.length > 0 && !args.priorities.includes(t.priority)) return false;
     if (args.kinds.length > 0 && !args.kinds.includes(t.kind)) return false;
     if (args.query) {
       const hay = `${t.id} ${t.title}`.toLowerCase();

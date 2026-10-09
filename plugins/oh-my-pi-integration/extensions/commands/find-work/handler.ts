@@ -58,7 +58,7 @@ export function registerFindWork(pi: ExtensionAPI): void {
     description:
       "Find actionable tickets across trackers: " +
       "/find-work [list|table|ask|orchestrate] [order|letters|priorities|types] [batches] [bugs|features|epics|tasks] " +
-      "[-s <search>] [-m|-d <directive>] [--fast] [--max N] [--page N] [directive...]",
+      "[-s <search>] [-m|-d <directive>] [--fast] [--max N] [--page N] [--source KEY] [--priority P0-P6] [--json] [directive...]",
     getArgumentCompletions: (argumentPrefix: string) =>
       argumentItems(argumentPrefix, findWorkCompletions(argumentPrefix), findWorkCompletionHints()),
     handler: async (args, ctx) => {

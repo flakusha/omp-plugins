@@ -83,9 +83,12 @@ import {
 } from "../commands/find-work/flags";
 import {
   ARTIFACT_STALE_DAYS,
+  JSON_FLAG_RE,
   LIST_SUGAR_SUFFIXES,
   MAX_FLAG_RE,
   PAGE_FLAG_RE,
+  PRIORITY_FLAG_RE,
+  SOURCE_FLAG_RE,
 } from "../commands/find-work/keywords";
 import { readPlanLabels } from "../util/plan-frontmatter";
 
@@ -208,7 +211,15 @@ const GH_JSON = JSON.stringify([
 describe("parseFindWorkArgs", () => {
   test("empty argv → defaults", () => {
     expect(parseFindWorkArgs([])).toEqual({
-      args: { mode: "list", scheme: "order", batches: false, kinds: [], query: "" },
+      args: {
+        mode: "list",
+        scheme: "order",
+        batches: false,
+        kinds: [],
+        sources: [],
+        priorities: [],
+        query: "",
+      },
     });
   });
 
@@ -219,6 +230,8 @@ describe("parseFindWorkArgs", () => {
       scheme: "letters",
       batches: true,
       kinds: ["bug"],
+      sources: [],
+      priorities: [],
       query: "about hooks",
     });
   });
@@ -352,6 +365,63 @@ describe("parseFindWorkArgs", () => {
     expect(parseFindWorkArgs(["--max", "-3"]).error).toContain("requires a positive integer");
   });
 
+  test("--source/--priority accumulate across repeats (never overwrite)", () => {
+    const { args, error } = parseFindWorkArgs([
+      "--source",
+      ".plan",
+      "--source",
+      "receipt",
+      "--priority",
+      "P0",
+      "--priority",
+      "p1",
+      "--source",
+      ".plan",
+    ]);
+    expect(error).toBeUndefined();
+    expect(args.sources).toEqual([".plan", "receipt"]);
+    expect(args.priorities).toEqual(["P0", "P1"]);
+  });
+
+  test("--source rejects unknown keys, naming the valid vocabulary", () => {
+    const { error } = parseFindWorkArgs(["--source", "nope"]);
+    expect(error).toContain("'--source' requires a roster source key");
+    expect(error).toContain(".plan");
+    expect(parseFindWorkArgs(["--source"]).error).toContain("requires a roster source key");
+    expect(parseFindWorkArgs(["--source", "--json"]).error).toContain(
+      "requires a roster source key",
+    );
+  });
+
+  test("--priority rejects values outside the P0-P6 ladder", () => {
+    expect(parseFindWorkArgs(["--priority", "P9"]).error).toContain(
+      "'--priority' requires a P0-P6 priority",
+    );
+    expect(parseFindWorkArgs(["--priority"]).error).toContain(
+      "'--priority' requires a P0-P6 priority",
+    );
+  });
+
+  test("--json parses as a boolean toggle and combines with filters", () => {
+    const { args, error } = parseFindWorkArgs([
+      "ask",
+      "--json",
+      "--source",
+      ".plan",
+      "--priority",
+      "P1",
+      "fix the parser",
+    ]);
+    expect(error).toBeUndefined();
+    expect(args).toMatchObject({
+      mode: "ask",
+      json: true,
+      sources: [".plan"],
+      priorities: ["P1"],
+      query: "fix the parser",
+    });
+  });
+
   test("flags are recognized after directive text starts", () => {
     // Ground truth the completion model builds on: applyFlagToken runs
     // before the directive check, so flags stay combinable mid-directive —
@@ -406,10 +476,13 @@ describe("/find-work argument completions", () => {
   });
 
   test("mode words complete only as the first token", () => {
-    // After the first token a mode word starts the directive (silence),
-    // and sugar extends `list-` without re-offering the bare mode word.
+    // After the first token a mode word starts the directive: modes and
+    // option keywords stop being suggested (they would parse as directive
+    // text), but combinable flags stay suggested (see the region test).
     for (const mode of MODE_KEYWORDS) {
-      expect(completionsFn()(`bugs ${mode} `)).toEqual([]);
+      const labels = completionsFn()(`bugs ${mode} `).map((i) => i.label);
+      expect(labels).not.toContain(mode);
+      expect(labels).not.toContain("batches");
     }
     expect(completionsFn()("--fast li")).toEqual([]);
     expect(completionsFn()("--fast list").map((i) => i.label)).toEqual([...FIND_WORK_SUGAR]);
@@ -428,15 +501,19 @@ describe("/find-work argument completions", () => {
   test("after a value lands, the option region completes keywords + still-available flags", () => {
     // A landed value ends the value region — the cursor is back in the
     // option region, so keywords stay suggestible alongside every flag
-    // whose slot is still empty (the -s slot is filled and retires --search).
+    // whose slot is still empty and not excluded. The -s slot retires
+    // --search, and search implies --fast, so --fast retires too (spec
+    // excludedBy edge); enum filters (--source/--priority) always recombine.
     expect(completionsFn()("-s perf ").map((i) => i.label)).toEqual([
       ...LIST_SUGAR_SUFFIXES,
       "-m",
       "-d",
       "--directive",
-      "--fast",
       "--max",
       "--page",
+      "--source",
+      "--priority",
+      "--json",
     ]);
     expect(completionsFn()("--max 5 ").map((i) => i.label)).toEqual([
       ...LIST_SUGAR_SUFFIXES,
@@ -447,6 +524,9 @@ describe("/find-work argument completions", () => {
       "--directive",
       "--fast",
       "--page",
+      "--source",
+      "--priority",
+      "--json",
     ]);
   });
 
@@ -464,13 +544,92 @@ describe("/find-work argument completions", () => {
     );
   });
 
-  test("stops entirely in the free-text directive region", () => {
-    // The parser still accepts flags after directive text (see the
-    // parseFindWorkArgs tests), but completion stays silent so it never
-    // fights free typing — the /task convention.
-    expect(completionsFn()("fix the parser ")).toEqual([]);
-    expect(completionsFn()("fix the parser --pa")).toEqual([]);
-    expect(completionsFn()("ask propose a batch ")).toEqual([]);
+  test("the free-text directive region still offers combinable flags", () => {
+    // The parser accepts flags anywhere (applyFlagToken classifies before
+    // the directive check), so after directive text the spec-table-driven
+    // combinable set is still suggested — modes/keywords/sugar are not
+    // (they would parse as directive text). `/find <directive>` is no
+    // longer a completion dead end.
+    expect(completionsFn()("fix the parser ").map((i) => i.label)).toEqual([
+      "-s",
+      "--search",
+      "-m",
+      "-d",
+      "--directive",
+      "--fast",
+      "--max",
+      "--page",
+      "--source",
+      "--priority",
+      "--json",
+    ]);
+    expect(completionsFn()("fix the parser --pa").map((i) => i.label)).toEqual(["--page"]);
+    expect(completionsFn()("ask propose a batch ").map((i) => i.label)).toEqual(
+      completionsFn()("fix the parser ").map((i) => i.label),
+    );
+  });
+
+  test("excludedBy spec metadata retires inert combinations", () => {
+    // search implies --fast: once -s lands, --fast stops being suggested
+    // (--search retired with its slot, --fast via the excludedBy edge).
+    expect(completionsFn()("-s perf --fa")).toEqual([]);
+    // --json suppresses the ask dialog, making --page inert: --page stops
+    // being suggested after --json, everywhere.
+    expect(completionsFn()("--json ").map((i) => i.label)).not.toContain("--page");
+    expect(completionsFn()("--json --pa")).toEqual([]);
+    // The parser still ACCEPTS both combinations (repeats overwrite, never
+    // error) — exclusion is a completion-surface decision.
+    expect(parseFindWorkArgs(["-s", "perf", "--fast"]).error).toBeUndefined();
+    expect(parseFindWorkArgs(["--json", "--page", "4"]).error).toBeUndefined();
+  });
+
+  test("pending enum flag values complete from the spec vocabulary", () => {
+    expect(completionsFn()("--source ").map((i) => i.label)).toEqual([
+      "github",
+      "git-issue",
+      ".plan",
+      "receipt",
+      "giwt-ledger",
+      "giwt-run",
+      "todo",
+      "merges",
+      "patch",
+      "lint",
+      "typecheck",
+      "tests",
+      "knip",
+      "jscpd",
+    ]);
+    expect(completionsFn()("--source .p").map((i) => i.label)).toEqual([".plan"]);
+    expect(completionsFn()("--priority ").map((i) => i.label)).toEqual([
+      "P0",
+      "P1",
+      "P2",
+      "P3",
+      "P4",
+      "P5",
+      "P6",
+    ]);
+    expect(completionsFn()("--priority p").map((i) => i.label)).toEqual([
+      "P0",
+      "P1",
+      "P2",
+      "P3",
+      "P4",
+      "P5",
+      "P6",
+    ]);
+    // Free-text and integer values stay silent while pending.
+    expect(completionsFn()("-s ")).toEqual([]);
+    expect(completionsFn()("-m ")).toEqual([]);
+    expect(completionsFn()("--max ")).toEqual([]);
+    // Enum values still complete after directive text.
+    expect(completionsFn()("fix the parser --source g").map((i) => i.label)).toEqual([
+      "github",
+      "git-issue",
+      "giwt-ledger",
+      "giwt-run",
+    ]);
   });
 
   test("usage errors silence completion", () => {
@@ -483,7 +642,7 @@ describe("/find-work argument completions", () => {
       {
         value: "--fast ",
         label: "--fast",
-        description: "[flag] skip live tool findings (full repo check)",
+        description: "[flag] skip live tool findings (full repo check; implied by -s)",
       },
     ]);
     expect(completionsFn()("bugs --fa").map((i) => i.value)).toEqual(["bugs --fast "]);
@@ -510,10 +669,55 @@ describe("/find-work argument completions", () => {
 describe("find-work completion vocabulary sync (drift guard)", () => {
   test("flag specs cover exactly the parser's flag regexes, once each", () => {
     const specRegexes = new Set(FIND_WORK_FLAG_SPECS.map((s) => s.re));
-    for (const re of [SEARCH_FLAG_RE, DIRECTIVE_FLAG_RE, FAST_FLAG_RE, MAX_FLAG_RE, PAGE_FLAG_RE]) {
+    for (const re of [
+      SEARCH_FLAG_RE,
+      DIRECTIVE_FLAG_RE,
+      FAST_FLAG_RE,
+      MAX_FLAG_RE,
+      PAGE_FLAG_RE,
+      SOURCE_FLAG_RE,
+      PRIORITY_FLAG_RE,
+      JSON_FLAG_RE,
+    ]) {
       expect(specRegexes.has(re)).toBe(true);
     }
-    expect(specRegexes.size).toBe(5);
+    expect(specRegexes.size).toBe(8);
+  });
+
+  test("combinability metadata references real slots with the documented edges", () => {
+    // excludedBy edges encode parser facts: -s/--search implies --fast
+    // (handler: fast = parsed.fast || search !== undefined), and --json
+    // suppresses the ask dialog --page sizes.
+    const bySlot = new Map(FIND_WORK_FLAG_SPECS.map((s) => [s.slot, s]));
+    expect(bySlot.get("fast")?.excludedBy).toEqual(["search"]);
+    expect(bySlot.get("page")?.excludedBy).toEqual(["json"]);
+    for (const spec of FIND_WORK_FLAG_SPECS) {
+      for (const slot of spec.excludedBy ?? []) {
+        expect(FIND_WORK_FLAG_SPECS.some((s) => s.slot === slot)).toBe(true);
+      }
+    }
+    // Enum slots accumulate, so they carry no exclusions today.
+    expect(bySlot.get("source")?.excludedBy).toBeUndefined();
+    expect(bySlot.get("priority")?.excludedBy).toBeUndefined();
+  });
+
+  test("value grammar metadata agrees with slots", () => {
+    const bySlot = new Map(FIND_WORK_FLAG_SPECS.map((s) => [s.slot, s]));
+    expect(bySlot.get("search")?.value).toBe("text");
+    expect(bySlot.get("directive")?.value).toBe("text");
+    expect(bySlot.get("max")?.value).toBe("int");
+    expect(bySlot.get("page")?.value).toBe("int");
+    expect(bySlot.get("fast")?.value).toBeNull();
+    expect(bySlot.get("json")?.value).toBeNull();
+    expect(bySlot.get("source")?.value).toBe("enum");
+    expect(bySlot.get("priority")?.value).toBe("enum");
+    for (const spec of FIND_WORK_FLAG_SPECS) {
+      if (spec.value === "enum") {
+        expect(spec.vocab?.length ?? 0).toBeGreaterThan(0);
+      } else {
+        expect(spec.vocab).toBeUndefined();
+      }
+    }
   });
 
   test("every spec token classifies to its own spec (disjoint regexes)", () => {
@@ -534,12 +738,26 @@ describe("find-work completion vocabulary sync (drift guard)", () => {
       fast: [],
       max: ["100"],
       page: ["20"],
+      source: [".plan"],
+      priority: ["P1"],
+      json: [],
+    };
+    // Slot names vs args field names differ for the accumulate pair.
+    const fields: Record<FindWorkFlagSlot, keyof FindWorkArgs> = {
+      search: "search",
+      directive: "directive",
+      fast: "fast",
+      max: "max",
+      page: "page",
+      source: "sources",
+      priority: "priorities",
+      json: "json",
     };
     for (const spec of FIND_WORK_FLAG_SPECS) {
       for (const token of spec.tokens) {
         const { args, error } = parseFindWorkArgs([token, ...samples[spec.slot]]);
         expect(error).toBeUndefined();
-        expect(args[spec.slot]).toBeDefined();
+        expect(args[fields[spec.slot]]).toBeDefined();
       }
     }
   });
@@ -1198,6 +1416,8 @@ describe("CLI output parsers", () => {
       scheme: "order",
       batches: false,
       kinds: ["bug"],
+      sources: [],
+      priorities: [],
       query: "",
     });
     expect(bugs.map((t) => t.id)).toEqual(["GI-06cc3fb", "GI-9999fff"]);
@@ -1385,26 +1605,49 @@ describe("filterTickets", () => {
   const tickets = [
     ticket({ id: "#12", title: "fix hook", kind: "bug" }),
     ticket({ id: "F-2", title: "add feature", kind: "feature" }),
+    ticket({ id: "B-1", title: "ledger crash", kind: "bug", source: "receipt", priority: "P1" }),
+    ticket({ id: "TASK-x", title: "plan task", kind: "task", source: ".plan", priority: "P5" }),
   ];
   const base: FindWorkArgs = {
     mode: "list",
     scheme: "order",
     batches: false,
     kinds: [],
+    sources: [],
+    priorities: [],
     query: "",
   };
 
   test("no filters passes everything", () => {
-    expect(filterTickets(tickets, base)).toHaveLength(2);
+    expect(filterTickets(tickets, base)).toHaveLength(4);
   });
 
   test("kind filter and query substring combine", () => {
-    expect(filterTickets(tickets, { ...base, kinds: ["bug"] })).toHaveLength(1);
+    expect(filterTickets(tickets, { ...base, kinds: ["bug"] })).toHaveLength(2);
     expect(filterTickets(tickets, { ...base, query: "HOOK" })).toHaveLength(1);
     expect(filterTickets(tickets, { ...base, query: "missing" })).toHaveLength(0);
     expect(filterTickets(tickets, { ...base, kinds: ["bug"], query: "add feature" })).toHaveLength(
       0,
     );
+  });
+
+  test("--source/--priority filters combine with each other and repeat", () => {
+    expect(filterTickets(tickets, { ...base, sources: ["receipt"] })).toHaveLength(1);
+    expect(filterTickets(tickets, { ...base, sources: ["receipt", ".plan"] })).toHaveLength(2);
+    // The factory default priority is P1, so P1 keeps three of the four.
+    expect(filterTickets(tickets, { ...base, priorities: ["P1"] })).toHaveLength(3);
+    expect(filterTickets(tickets, { ...base, priorities: ["P1", "P5"] })).toHaveLength(4);
+    expect(
+      filterTickets(tickets, { ...base, sources: ["receipt"], priorities: ["P0"] }),
+    ).toHaveLength(0);
+    expect(
+      filterTickets(tickets, {
+        ...base,
+        sources: ["receipt", ".plan"],
+        kinds: ["bug"],
+        query: "crash",
+      }),
+    ).toHaveLength(1);
   });
 });
 
@@ -1506,6 +1749,73 @@ describe("/find-work handler", () => {
     await run(pi, "list-bugs", makeCtx(dir, notified));
     expect(notified[0]?.[0]).toContain("B-01");
     expect(notified[0]?.[0]).not.toContain("F-01");
+  });
+
+  test("--json emits the machine-readable roster instead of list text", async () => {
+    const dir = tempDir("fw-h-json-");
+    mkdirSync(join(dir, ".omp"), { recursive: true });
+    writeFileSync(
+      join(dir, ".omp", "receipt.toml"),
+      '[[job]]\nB-01 = "fix the crash"\n[[job]]\nF-01 = "add export"\n',
+    );
+    const notified: Array<[string, string | undefined]> = [];
+    const pi = new FakePi();
+    registerFindWork(pi as unknown as ExtensionAPI);
+    await run(pi, "--json", makeCtx(dir, notified));
+    expect(pi.sentUserMessages).toHaveLength(0);
+    const roster = JSON.parse(notified[0]?.[0] ?? "") as WorkTicket[];
+    expect(notified[0]?.[1]).toBe("info");
+    expect(roster).toHaveLength(2);
+    expect(roster[0]).toMatchObject({
+      id: "B-01",
+      title: "fix the crash",
+      source: "receipt",
+      kind: "bug",
+      priority: "P3",
+      domain: "receipt",
+    });
+  });
+
+  test("--json composes with --source/--priority and an ask directive, no dialog", async () => {
+    const dir = tempDir("fw-h-jsonsrc-");
+    const ticketsDir = join(dir, ".plan", "tickets");
+    mkdirSync(ticketsDir, { recursive: true });
+    writeFileSync(
+      join(ticketsDir, "BUG-json-src.md"),
+      "---\nlabels: [P1]\n---\n# JSON src bug\n\nbody mentions the directive text nowhere\n",
+    );
+    writeFileSync(join(ticketsDir, "TASK-json-src.md"), "# JSON src task\n");
+    let asked = false;
+    const askDialog: AskDialog = async () => {
+      asked = true;
+      return undefined;
+    };
+    const notified: Array<[string, string | undefined]> = [];
+    const pi = new FakePi();
+    registerFindWork(pi as unknown as ExtensionAPI);
+    await run(
+      pi,
+      "ask --json --source .plan --priority P1 directive words",
+      makeCtx(dir, notified, askDialog),
+    );
+    expect(asked).toBe(false); // --json suppresses the interactive ask dialog
+    expect(pi.sentUserMessages).toHaveLength(0); // and the agent fallback turn
+    // Notices (e.g. the ask-relax line for a non-matching directive) may
+    // precede the roster; the machine output is the first `[`-led message.
+    const roster = JSON.parse(
+      notified.map(([m]) => m).find((m) => m.startsWith("[")) ?? "<missing>",
+    ) as WorkTicket[];
+    expect(roster).toHaveLength(1);
+    expect(roster[0]).toMatchObject({ id: "BUG-json-src", priority: "P1", source: ".plan" });
+  });
+
+  test("--json on an empty roster emits []", async () => {
+    const dir = tempDir("fw-h-jsonempty-");
+    const notified: Array<[string, string | undefined]> = [];
+    const pi = new FakePi();
+    registerFindWork(pi as unknown as ExtensionAPI);
+    await run(pi, "--json", makeCtx(dir, notified));
+    expect(notified[0]?.[0]).toBe("[]");
   });
 
   test("query filter miss reports the miss", async () => {

@@ -180,7 +180,11 @@ export function findWorkUsage(sources: WorkSources): string {
       "[bugs|features|epics|tasks] [-s <search>] [-m|-d <directive>] [--fast] [--max N] [--page N] [directive...]",
     "flags: -s fuzzy search over tags/candidates/connected items+epics (implies --fast); " +
       "-m/-d user directive with approach recommendation; --fast skip live tool findings; " +
-      "--max N cap the ticket pool; --page N ask-dialog page size (positive integers).",
+      "--max N cap the ticket pool; --page N ask-dialog page size (positive integers); " +
+      "--source KEY keep roster sources, repeatable (github, git-issue, .plan, receipt, " +
+      "giwt-ledger, giwt-run, todo, merges, patch, lint, typecheck, tests, knip, jscpd); " +
+      "--priority P0-P6 keep priorities, repeatable; --json emit the roster as JSON " +
+      "(suppresses the ask dialog).",
     `sources: ${describeSources(sources)}`,
     "orchestrate: auto-delegate items to parallel subagents grouped by domain.",
     "tool findings (lint/typecheck/tests/knip/jscpd) run live under a shared time budget; TODO comments, unmerged branches, and a dirty working tree (→ patch-review item, perf & bughunting) run live when detected.",

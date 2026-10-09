@@ -69,6 +69,7 @@ export const AGENT_PAYLOADS: readonly [string, string][] = [
   ["extensions/commands/find-work/classify.ts", "extensions/commands/find-work/classify.ts"],
   ["extensions/commands/find-work/completions.ts", "extensions/commands/find-work/completions.ts"],
   ["extensions/commands/find-work/flags.ts", "extensions/commands/find-work/flags.ts"],
+  ["extensions/commands/find-work/flag-values.ts", "extensions/commands/find-work/flag-values.ts"],
   ["extensions/commands/find-work/parse-args.ts", "extensions/commands/find-work/parse-args.ts"],
   ["extensions/commands/find-work/render.ts", "extensions/commands/find-work/render.ts"],
   ["extensions/commands/find-work/sources.ts", "extensions/commands/find-work/sources.ts"],

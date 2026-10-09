@@ -53,6 +53,14 @@ export {
 } from "./find-work/doctor";
 // Fetch orchestration across all sources.
 export { type FetchOpts, fetchTickets } from "./find-work/fetch";
+// Flag spec vocabulary (--source keys, --priority ladder).
+export {
+  FIND_WORK_PRIORITIES,
+  FIND_WORK_SOURCE_KEYS,
+  type FindWorkFlagSlot,
+  type FindWorkFlagSpec,
+  type FindWorkFlagValue,
+} from "./find-work/flags";
 export { registerFindWork } from "./find-work/handler";
 // Present pipeline (filter+demote+cap+render) — demoteUpstream is the
 // stable-partition that keeps upstream-blocked tickets visible but last.
@@ -145,6 +153,7 @@ export {
   labelTickets,
   letterLabel,
   renderList,
+  renderRosterJson,
   renderTable,
 } from "./find-work/render";
 // Roster ticket sources (receipt / .plan / gh / git-issue / giwt).
