@@ -3,10 +3,10 @@
  * suggestions. Pure `string[]` producer — the shared adapter in
  * ../completions.ts knows the `{ value, label }` item shape.
  *
- * Region model (mirrors findWorkCompletions): suggestions stop once the
- * completed tokens form a directive region (positional/-m task text or a
- * `--` terminator) or on a usage error, so typos don't fight the user.
- * While a flag value is pending, only enumerable vocabularies complete
+ * Region model: suggestions stop once the completed tokens form a directive
+ * region (positional/-m task text or a `--` terminator) or on a usage
+ * error, so typos don't fight the user. While a flag value is pending, only
+ * enumerable vocabularies complete
  * (`-s/--skills`, `-g/--gates` presets); numeric and free-text values get
  * no suggestions. `-w/--worktree` takes an optional value (a dash-leading
  * next token stays a flag per parse.ts), so it falls through to the flag

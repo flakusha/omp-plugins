@@ -6,6 +6,7 @@
  * parser never silently diverges from the advertised sugar set.
  */
 
+import { applyCountFlag, applyEnumFlag, applyTextFlag } from "./flag-values";
 import { findWorkFlagSpecFor } from "./flags";
 import {
   GROUP_KEYWORDS,
@@ -63,70 +64,22 @@ const CANONICAL_LIST_SUGAR_HINT = LIST_SUGAR_SUFFIXES.map((s) => `list-${s}`).jo
  *   -s / --search <text...>          fuzzy search request (implies fast mode)
  *   -m / -d / --directive <text...>  user directive + approach recommendation
  *   --fast                           skip live tool findings (full repo check)
+ *   --max N / --page N               positive-integer caps
+ *   --source KEY / --priority Pn     repeatable roster filters (accumulate)
+ *   --json                           machine-readable roster output
  * A value flag consumes tokens until the next flag token, so multi-word
  * values need no quoting; flag values are raw text (keywords inside a value
  * are never applied).
  */
 /**
  * Handle one flag token (`-s`/`-m`/`-d`/`--search`/`--directive`/`--fast`/
- * `--max`/`--page`), dispatched on the slot its spec fills — the same
- * `findWorkFlagSpecFor` classifier tab completion resolves through.
- * Returns null when `token` is not a flag; otherwise the consumed token
- * count plus an optional error (value flags require a value).
+ * `--max`/`--page`/`--source`/`--priority`/`--json`), dispatched on the
+ * slot its spec fills — the same `findWorkFlagSpecFor` classifier tab
+ * completion resolves through; the per-grammar appliers live in
+ * ./flag-values. Returns null when `token` is not a flag; otherwise the
+ * consumed token count plus an optional error (value flags require a
+ * value).
  */
-
-function isFlagToken(token: string): boolean {
-  return findWorkFlagSpecFor(token) !== null;
-}
-
-/** `--max` / `--page`: positive-integer value flags; `error` set on a
- *  missing or invalid value. */
-function applyCountFlag(
-  token: string,
-  raw: string,
-  slot: "max" | "page",
-  args: FindWorkArgs,
-): { consumed: number; error?: string } {
-  const n = /^\d+$/.test(raw) ? Number.parseInt(raw, 10) : 0;
-  if (n <= 0) {
-    return {
-      consumed: raw === "" || raw.startsWith("-") ? 1 : 2,
-      error: `'${token}' requires a positive integer — e.g. ${
-        slot === "max" ? "--max 100" : "--page 20"
-      }`,
-    };
-  }
-  args[slot] = n;
-  return { consumed: 2 };
-}
-
-/** `-s` / `-m`/`-d`/`--directive`: text-value flags. Consumes tokens until
- * the next flag token, so multi-word values need no quoting; flag values
- * are raw text (keywords inside a value are never applied). */
-function applyTextFlag(
-  argv: string[],
-  index: number,
-  token: string,
-  slot: "search" | "directive",
-  args: FindWorkArgs,
-): { consumed: number; error?: string } {
-  const value: string[] = [];
-  let next = index + 1;
-  while (next < argv.length && !isFlagToken(argv[next] ?? "")) {
-    value.push(argv[next] ?? "");
-    next++;
-  }
-  if (value.length === 0) {
-    return {
-      consumed: 1,
-      error: `'${token}' requires a value — e.g. ${
-        slot === "search" ? "-s perf audit" : "-m fix the parser, tests first"
-      }`,
-    };
-  }
-  args[slot] = value.join(" ");
-  return { consumed: next - index };
-}
 
 function applyFlagToken(
   argv: string[],
@@ -138,7 +91,8 @@ function applyFlagToken(
   if (!spec) return null;
   switch (spec.slot) {
     case "fast":
-      args.fast = true;
+    case "json":
+      args[spec.slot] = true;
       return { consumed: 1 };
     case "max":
     case "page":
@@ -146,6 +100,9 @@ function applyFlagToken(
     case "search":
     case "directive":
       return applyTextFlag(argv, index, token, spec.slot, args);
+    case "source":
+    case "priority":
+      return applyEnumFlag(spec, argv[index + 1] ?? "", args);
   }
 }
 
@@ -219,6 +176,8 @@ export function parseFindWorkArgs(argv: string[]): { args: FindWorkArgs; error?:
     scheme: "order",
     batches: false,
     kinds: [],
+    sources: [],
+    priorities: [],
     query: "",
   };
   if (argv.length === 0) return { args };

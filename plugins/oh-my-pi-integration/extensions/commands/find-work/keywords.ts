@@ -124,6 +124,15 @@ export const FAST_FLAG_RE = /^--?fast$/;
 export const MAX_FLAG_RE = /^--?max$/;
 /** `--page N` — tickets per ask-dialog page (default DEFAULT_PAGE). */
 export const PAGE_FLAG_RE = /^--?page$/;
+
+/** `--source KEY` — keep tickets from these roster sources (repeatable). */
+export const SOURCE_FLAG_RE = /^--?source$/;
+
+/** `--priority Pn` — keep tickets at these P0–P6 tiers (repeatable). */
+export const PRIORITY_FLAG_RE = /^--?priority$/;
+
+/** `--json` — emit the roster as machine-readable JSON. */
+export const JSON_FLAG_RE = /^--?json$/;
 /** Ask-dialog page size default: one page per tag/topic label. */
 export const DEFAULT_PAGE = 40;
 

@@ -101,6 +101,12 @@ export function renderTable(labeled: LabeledTicket[], batches: boolean): string 
   return lines.join("\n");
 }
 
+/** Machine-readable roster (`--json`): every ticket field of every presented
+ * item, in presentation order — the JSON counterpart of renderList. */
+export function renderRosterJson(tickets: WorkTicket[]): string {
+  return JSON.stringify(tickets, null, 2);
+}
+
 /** Exact option-label string used by both the ask dialog and the index. */
 function askOptionLabel(item: LabeledTicket): string {
   return `${item.label} ${item.ticket.id} — ${clip(item.ticket.title, TABLE_TITLE)}`;

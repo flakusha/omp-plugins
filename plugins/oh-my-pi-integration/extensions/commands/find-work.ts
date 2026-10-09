@@ -11,8 +11,13 @@
  *            priorities (P0..P6) | types (B1,F1,E1,T1)
  *   grouping: batches (section per domain; ask mode always groups by domain)
  *   filters: bugs | features | epics | tasks
+ *   flags:   -s/--search <terms...> (implies --fast) | -m/-d/--directive
+ *            <text...> | --fast | --max N | --page N | --source KEY
+ *            (repeatable) | --priority P0-P6 (repeatable) | --json
  *   directive: remaining free text — list/table: substring filter over
- *            id+title; ask: directive carried into the follow-up turn
+ *            id+title; ask: directive carried into the follow-up turn.
+ *            Flags stay parser-accepted mid-directive; --json suppresses
+ *            the ask dialog and emits the roster as JSON instead.
  *
  * Hyphenated sugar is accepted anywhere in the option region:
  * `list-order`, `list-letters`, `list-priorities`, `list-types`,
@@ -53,6 +58,14 @@ export {
 } from "./find-work/doctor";
 // Fetch orchestration across all sources.
 export { type FetchOpts, fetchTickets } from "./find-work/fetch";
+// Flag spec vocabulary (--source keys, --priority ladder).
+export {
+  FIND_WORK_PRIORITIES,
+  FIND_WORK_SOURCE_KEYS,
+  type FindWorkFlagSlot,
+  type FindWorkFlagSpec,
+  type FindWorkFlagValue,
+} from "./find-work/flags";
 export { registerFindWork } from "./find-work/handler";
 // Present pipeline (filter+demote+cap+render) — demoteUpstream is the
 // stable-partition that keeps upstream-blocked tickets visible but last.
@@ -145,6 +158,7 @@ export {
   labelTickets,
   letterLabel,
   renderList,
+  renderRosterJson,
   renderTable,
 } from "./find-work/render";
 // Roster ticket sources (receipt / .plan / gh / git-issue / giwt).

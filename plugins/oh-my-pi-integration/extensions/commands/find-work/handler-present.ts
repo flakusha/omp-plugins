@@ -22,6 +22,7 @@ import {
   buildLabelIndex,
   labelTickets,
   renderList,
+  renderRosterJson,
   renderTable,
 } from "./render";
 import { searchTickets } from "./search";
@@ -167,6 +168,13 @@ export async function presentFindWork(
   filtered = demoteUpstream(filtered);
   filtered = capRoster(filtered, ctx, parsed.max ?? MAX_TICKETS);
   const combined = mergeSearchHits(filtered, tickets, root, parsed.search);
+  // --json short-circuits every presentation path: the ask dialog, the
+  // agent/orchestrate turns, and list/table rendering all reduce to the
+  // machine-readable roster (empty roster → `[]`, never prose).
+  if (parsed.json) {
+    ctx.ui.notify(renderRosterJson(combined), "info");
+    return;
+  }
   if (combined.length === 0) {
     if (parsed.mode === "ask") {
       await pi.sendUserMessage(

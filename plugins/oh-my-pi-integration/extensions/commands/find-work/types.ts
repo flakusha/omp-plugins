@@ -49,6 +49,12 @@ export interface FindWorkArgs {
   max?: number;
   /** `--page N` — tickets per ask-dialog page (default DEFAULT_PAGE). */
   page?: number;
+  /** `--source KEY` (repeatable) — keep these roster source keys only. */
+  sources: string[];
+  /** `--priority Pn` (repeatable) — keep these P0–P6 tiers only. */
+  priorities: string[];
+  /** `--json` — emit the roster as JSON instead of any interactive render. */
+  json?: boolean;
 }
 
 export interface WorkSources {
