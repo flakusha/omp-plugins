@@ -95,7 +95,9 @@ function validateCondition(fileName: string, cond: string): string[] {
     try {
       new RegExp(pattern);
     } catch (e) {
-      failures.push(`FAIL ${fileName}: condition does not compile as regex: ${(e as Error).message}`);
+      failures.push(
+        `FAIL ${fileName}: condition does not compile as regex: ${(e as Error).message}`,
+      );
     }
   }
   return failures;

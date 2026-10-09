@@ -3,7 +3,7 @@
 
 # BUG: agent/config.yml bashInterceptor destructive-git line misses flag-order variants
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Small
 **Tags:** hooks, config, guard
@@ -32,12 +32,13 @@ Widen line 128 to the discriminator the hook now uses (`cd785d9`): `rm` requires
 
 **Acceptance Criteria:**
 
-- [ ] `git rm -fr`, `git rm -r -f`, `git rm --force -r`, `git checkout --force`, `git checkout -q -f` blocked at the interceptor layer
-- [ ] `git rm --cached <p>`, `git checkout <branch>`, `git rm some-file.txt` stay allowed
-- [ ] Tests cover the variant forms at the interceptor layer
+- [x] `git rm -fr`, `git rm -r -f`, `git rm --force -r`, `git checkout --force`, `git checkout -q -f` blocked at the interceptor layer
+- [x] `git rm --cached <p>`, `git checkout <branch>`, `git rm some-file.txt` stay allowed
+- [x] Tests cover the variant forms at the interceptor layer
 
 **Not a duplicate:**
 
 - `BUG-f3-destructive-subcommand-patterns-miss-flag-order-variants-` covers the HOOK layer (`harness-evasion-guard.ts`), fixed by `cd785d9`.
 - `BUG-evasion-guard-git-mutating-sub-misses-destructive-git-subcom` covers the initial addition of these subcommands to the hook.
 This ticket covers the SECOND layer (`agent/config.yml` bashInterceptor), which neither touched.
+**Resolved:** 2026-10-09T04:52:53.774Z Fixed via merge of fix-config-flag-order e72e926: config.yml ask-gate uses order-independent force/recursive lookaheads matching the guard; new mirror test pins 7 must-block + 9 must-pass forms; before/after probe showed 5 order-variant slips → all blocked

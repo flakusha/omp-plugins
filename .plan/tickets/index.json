@@ -111,7 +111,7 @@
       "guard"
     ],
     "source": ".plan/tickets/BUG-config-yml-bashinterceptor-destructive-git-line-misses-flag-order-var.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-EVASION-GUARD-GIT-MUTATING-SUB-MISSES-DESTRUCTIVE-GIT-SUBCOM": {
     "hash": "6b784fe",
