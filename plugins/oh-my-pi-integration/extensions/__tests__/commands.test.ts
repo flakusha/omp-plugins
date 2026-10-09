@@ -6,11 +6,13 @@ import type { ExtensionAPI, ExtensionCommandContext } from "@oh-my-pi/pi-coding-
 import {
   buildVerifyPrompt,
   projectKeysFor,
+  RECEIPT_USAGE,
   registerCommands,
   renderReceiptStatus,
   runRecall,
   sweepRecall,
 } from "../commands/commands";
+import { receiptCompletions } from "../commands/commands/receipt-cmd";
 
 type CommandHandler = (args: string, ctx: ExtensionCommandContext) => Promise<void>;
 
@@ -299,10 +301,88 @@ describe("/receipt handler", () => {
     const ctx = makeCtx(tempDir("cmd-usage-"), notified);
     await registered().get("receipt")?.handler("done", ctx);
     await registered().get("receipt")?.handler("bogus", ctx);
-    expect(notified.map((n) => n[0])).toEqual([
-      "usage: /receipt done <id>",
-      "usage: /receipt [done <id>]",
-    ]);
+    expect(notified.map((n) => n[0])).toEqual(["usage: /receipt done <id>", RECEIPT_USAGE]);
+  });
+
+  test("query filters entries by state keyword", async () => {
+    const cwd = tempDir("cmd-qstate-");
+    writeLedger(cwd, LEDGER);
+    const notified: Array<[string, string | undefined]> = [];
+    await registered().get("receipt")?.handler("query finished", makeCtx(cwd, notified));
+    expect(notified[0]?.[1]).toBe("info");
+    expect(notified[0]?.[0]).toContain("[receipt query] 1 of 1 entries");
+    expect(notified[0]?.[0]).toContain("job finished F-01");
+  });
+
+  test("query matches the blocker flag", async () => {
+    const cwd = tempDir("cmd-qblock-");
+    writeLedger(cwd, LEDGER);
+    const notified: Array<[string, string | undefined]> = [];
+    await registered().get("receipt")?.handler("query blocker", makeCtx(cwd, notified));
+    expect(notified[0]?.[0]).toContain("[blocker] F-03");
+    expect(notified[0]?.[0]).not.toContain("F-01");
+  });
+
+  test("query --last N keeps only the last match", async () => {
+    const cwd = tempDir("cmd-qlast-");
+    writeLedger(cwd, LEDGER);
+    const notified: Array<[string, string | undefined]> = [];
+    await registered().get("receipt")?.handler("query --last 1", makeCtx(cwd, notified));
+    // 4 entries match; document order keeps only the trailing issue line.
+    expect(notified[0]?.[0]).toContain("[receipt query] 1 of 4 entries");
+    expect(notified[0]?.[0]).toContain("issue tooling: failed to access report.json");
+  });
+
+  test("query without a filter and unknown options show the grammar usage", async () => {
+    const cwd = tempDir("cmd-qusage-");
+    writeLedger(cwd, LEDGER);
+    const notified: Array<[string, string | undefined]> = [];
+    const ctx = makeCtx(cwd, notified);
+    await registered().get("receipt")?.handler("query", ctx);
+    await registered().get("receipt")?.handler("query --wat 3", ctx);
+    expect(notified[0]?.[1]).toBe("error");
+    expect(notified[0]?.[0]).toContain("query needs a filter");
+    expect(notified[0]?.[0]).toContain(RECEIPT_USAGE);
+    expect(notified[1]?.[0]).toContain("unknown query option '--wat'");
+    expect(notified[1]?.[0]).toContain("done_at:present");
+  });
+
+  test("query with no matching entries is an info miss", async () => {
+    const cwd = tempDir("cmd-qmiss-");
+    writeLedger(cwd, LEDGER);
+    const notified: Array<[string, string | undefined]> = [];
+    await registered().get("receipt")?.handler("query key:zz", makeCtx(cwd, notified));
+    expect(notified[0]).toEqual(["no receipt entries match 'key:zz'", "info"]);
+  });
+
+  test("query with no ledger errors", async () => {
+    const notified: Array<[string, string | undefined]> = [];
+    await registered()
+      .get("receipt")
+      ?.handler("query open", makeCtx(tempDir("cmd-qnole-"), notified));
+    expect(notified[0]?.[1]).toBe("error");
+    expect(notified[0]?.[0]).toContain("no job ledger to query");
+  });
+});
+
+describe("receiptCompletions", () => {
+  test("first token offers the query verb alongside done/finish", () => {
+    expect(receiptCompletions("", undefined)).toEqual(["done", "finish", "query"]);
+    expect(receiptCompletions("q", undefined)).toEqual(["query"]);
+  });
+
+  test("query filter keys complete from the vocabulary", () => {
+    expect(receiptCompletions("query fi", undefined)).toEqual(["finished"]);
+    expect(receiptCompletions("query ", undefined)).toEqual(
+      expect.arrayContaining(["state:", "done_at:", "key:", "--last", "blocker"]),
+    );
+  });
+
+  test("key: completes ledger entry ids", () => {
+    const cwd = tempDir("comp-ids-");
+    writeLedger(cwd, LEDGER);
+    expect(receiptCompletions("query key:F-", cwd)).toEqual(["key:F-01", "key:F-02", "key:F-03"]);
+    expect(receiptCompletions("query key:zz", cwd)).toEqual([]);
   });
 });
 

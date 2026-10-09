@@ -42,6 +42,10 @@ export const AGENT_PAYLOADS: readonly [string, string][] = [
   ["extensions/plugin/load-spread.ts", "extensions/plugin/load-spread.ts"],
   ["extensions/commands/commands/recall.ts", "extensions/commands/commands/recall.ts"],
   ["extensions/commands/commands/receipt-cmd.ts", "extensions/commands/commands/receipt-cmd.ts"],
+  [
+    "extensions/commands/commands/receipt-query.ts",
+    "extensions/commands/commands/receipt-query.ts",
+  ],
   ["extensions/commands/bookkeep/env.ts", "extensions/commands/bookkeep/env.ts"],
   ["extensions/commands/bookkeep/discover.ts", "extensions/commands/bookkeep/discover.ts"],
   ["extensions/commands/bookkeep/prompts.ts", "extensions/commands/bookkeep/prompts.ts"],

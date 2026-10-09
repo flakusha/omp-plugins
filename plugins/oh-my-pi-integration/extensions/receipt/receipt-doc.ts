@@ -77,7 +77,7 @@ export function isFinished(entry: ReceiptEntry): boolean {
 const ARTIFACTS_LINE_MAX = 120;
 
 /** Render one entry as a compact footer line; null when it carries nothing. */
-function renderEntry(doc: ReceiptDoc, entry: ReceiptEntry): string | null {
+export function renderEntry(doc: ReceiptDoc, entry: ReceiptEntry): string | null {
   if (entry.firstKey === undefined) return null; // empty block
   const payload: string[] = [];
   for (const line of doc.lines.slice(entry.start + 1, entry.end + 1)) {

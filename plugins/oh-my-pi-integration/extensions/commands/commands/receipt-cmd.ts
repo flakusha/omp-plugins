@@ -16,6 +16,13 @@ import {
   setEntryState,
 } from "../../receipt/receipt";
 import { resolveGiwtConfig, resolveReceiptPath } from "../../util/giwt-config";
+import {
+  parseReceiptQuery,
+  queryCompletions,
+  queryEntries,
+  RECEIPT_USAGE,
+  renderQuery,
+} from "./receipt-query";
 
 /** Render the ledger status for `/receipt` (no args): footer lines, bounded. */
 export function renderReceiptStatus(text: string): string[] {
@@ -123,17 +130,58 @@ export async function finishReceiptJob(id: string, ctx: ExtensionCommandContext)
 }
 
 /**
- * Tab completion for `/receipt …`. First token: the `done`/`finish` verbs;
- * second token (after `done <prefix>`): open (non-finished) job ids from
- * the ledger. Pure sync reads — never throws; returns [] when no ledger.
+ * `/receipt query <filter>` — filter receipt.toml entries (state, done_at,
+ * key/id prefix, free text, `--last`), read-only and receipt.toml-only
+ * (never .ledger.jsonl). Parse errors and an empty result are notifies.
+ */
+export async function queryReceipt(filter: string, ctx: ExtensionCommandContext): Promise<void> {
+  const parsed = parseReceiptQuery(filter);
+  if ("error" in parsed) {
+    ctx.ui.notify(`${parsed.error}\n${RECEIPT_USAGE}`, "error");
+    return;
+  }
+  const text = readLedger(ctx.cwd);
+  if (text === undefined) {
+    ctx.ui.notify(`no job ledger to query (${receiptLabel(ctx.cwd)} not found)`, "error");
+    return;
+  }
+  const doc = parseReceipt(text);
+  const matched = queryEntries(doc, parsed.query);
+  if (matched.length === 0) {
+    ctx.ui.notify(`no receipt entries match '${filter.trim()}'`, "info");
+    return;
+  }
+  ctx.ui.notify(renderQuery(doc, parsed.query, matched).join("\n"), "info");
+}
+
+/** All entry ids in the ledger (any state); [] when absent or unparseable. */
+function ledgerIds(cwd: string | undefined): string[] {
+  const text = readLedger(cwd);
+  if (text === undefined) return [];
+  try {
+    return parseReceipt(text)
+      .entries.map((e) => e.firstKey)
+      .filter((id): id is string => id !== undefined);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Tab completion for `/receipt …`. First token: the `done`/`finish`/`query`
+ * verbs; after `done <prefix>`: open (non-finished) job ids; after
+ * `query`: filter-key vocabulary plus every ledger id for `key:`/`id:`.
+ * Pure sync reads — never throws; returns [] when no ledger.
  */
 export function receiptCompletions(argPrefix: string, cwd: string | undefined): string[] {
   const endsWithSpace = /\s$/.test(argPrefix);
   const all = argPrefix.trim().split(/\s+/).filter(Boolean);
   const partial = endsWithSpace ? "" : (all[all.length - 1] ?? "").toLowerCase();
   const complete = endsWithSpace ? all : all.slice(0, -1);
-  if (complete.length === 0) return ["done", "finish"].filter((v) => v.startsWith(partial));
+  if (complete.length === 0)
+    return ["done", "finish", "query"].filter((v) => v.startsWith(partial));
   const verb = (complete[0] ?? "").toLowerCase();
+  if (verb === "query") return queryCompletions(partial, ledgerIds(cwd));
   if ((verb !== "done" && verb !== "finish") || complete.length > 1) return [];
   const text = readLedger(cwd);
   if (text === undefined) return [];
