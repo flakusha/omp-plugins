@@ -129,8 +129,17 @@ const GIT_MUTATING_SUB =
   "|reflog\\s+expire\\b" +
   "|gc\\s+--prune=now\\b" +
   "|update-ref\\s+-d\\b" +
-  "|rm\\s+-rf\\b" +
-  "|checkout\\s+-f\\b" +
+  // Order-independent force/recursive matching (BUG-F3-DESTRUCTIVE-SUBCOMMAND-
+  // PATTERNS-MISS-FLAG-ORDER-VARIANTS-): the flags may be long, separate, or
+  // clustered in either order (`rm -fr`/`rm -r -f`/`rm --force -r`, `checkout
+  // --force`/`checkout -q -f`), so scan the remainder of the segment for BOTH
+  // conditions instead of matching one literal flag sequence. The `[^;&|]*`
+  // bound keeps the scan inside the segment; lookaheads consume nothing, so
+  // the captured sub stays `rm`/`checkout` for gitReason's GIT_FIX lookup.
+  // Force: `-f` anywhere in a short cluster or the long `--force`.
+  // Recursive (rm): `-r`/`-R` anywhere in a short cluster or `--recursive`.
+  "|rm\\b(?=[^;&|]*\\s(?:-[a-z]*f|--force\\b))(?=[^;&|]*\\s(?:-[a-z]*[rR]|--recursive\\b))" +
+  "|checkout\\b(?=[^;&|]*\\s(?:-[a-z]*f|--force\\b))" +
   "|submodule\\s+deinit\\b" +
   "|" +
   GIT_BRANCH_BLOCK +
@@ -365,7 +374,7 @@ export const CHAIN_REASON =
 export const GIT_MUTATING_REASON =
   "git mutating subcommand (`push`/`stash`/`reset --hard`/`clean -fd`/`branch -D`/" +
   "`commit --amend`/`filter-branch`/`reflog expire`/`gc --prune=now`/`update-ref -d`/" +
-  "`rm -rf`/`checkout -f`/`submodule deinit`/persistent `config` write) reached via an evasion or chain form the line-anchored " +
+  "`rm` force+recursive/`checkout` force/`submodule deinit`/persistent `config` write) reached via an evasion or chain form the line-anchored " +
   "bashInterceptor misses. Read-only inspection (`git status`/`git log`/`git diff`) " +
   "stays allowed; mutating operations need the user.";
 
@@ -398,9 +407,8 @@ const GIT_FIX: Record<string, string> = {
     "irreversible history mutation — inspect with `git status`/`git log`/`git diff` and ask the user before destroying state.",
   "update-ref -d":
     "irreversible history mutation — inspect with `git status`/`git log`/`git diff` and ask the user before destroying state.",
-  "rm -rf":
-    "irreversible history mutation — inspect with `git status`/`git log`/`git diff` and ask the user before destroying state.",
-  "checkout -f":
+  rm: "irreversible history mutation — inspect with `git status`/`git log`/`git diff` and ask the user before destroying state.",
+  checkout:
     "irreversible history mutation — inspect with `git status`/`git log`/`git diff` and ask the user before destroying state.",
   "submodule deinit":
     "irreversible history mutation — inspect with `git status`/`git log`/`git diff` and ask the user before destroying state.",

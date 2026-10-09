@@ -269,6 +269,14 @@ describe("evasionReason", () => {
       "git rm -rf src/",
       "git checkout -f branch",
       "git submodule deinit --all",
+      // Flag-order / long-form / clustered variants (F3 follow-up): the guard
+      // must scan for force+recursive (rm) and force (checkout) in any order.
+      "git rm -fr src/",
+      "git rm -r -f src/",
+      "git rm --force -r src/",
+      "git rm -R --force src/",
+      "git checkout --force branch",
+      "git checkout -q -f branch",
     ];
     for (const cmd of destructive) {
       expect(evasionReason(`cd /a && ${cmd}`), `chain: ${cmd}`).toContain(GIT_MUTATING_REASON);
@@ -281,7 +289,9 @@ describe("evasionReason", () => {
       "git reflog show",
       "git gc",
       "git rm --cached src/foo.ts",
+      "git rm -r --cached src/foo.ts",
       "git checkout branch",
+      "git checkout -b feature-x",
       "git submodule status",
     ];
     for (const cmd of readOnly) {
