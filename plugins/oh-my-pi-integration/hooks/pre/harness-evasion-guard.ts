@@ -122,7 +122,7 @@ const GIT_CONFIG_MUTATION =
   "(?:(?:set|unset|edit|rename-section|remove-section)\\b|--add\\b|--replace-all\\b|--unset\\b|--unset-all\\b|--remove-section\\b|--rename-section\\b|--edit\\b|-e\\b|(?!(?:get|list)\\b)(?![^\\s\"'>]*>)[^\\s-][^\\s]*\\s+(?!-)(?![^\\s\"'>]*>)(?:[^\\s\"']+|\"[^\"]*\"|'[^']*'))";
 const GIT_MUTATING_SUB =
   "push\\b(?!\\s+--dry-run)(?!\\s+(-h|--help)\\b)" +
-  "|stash\\b(?!\\s+(?:push\\b(?:\\s+--(?!include-untracked\\b)\\s+\\S|\\s+--include-untracked\\b\\s+--\\s+\\S)|list\\b|show\\b))" +
+  "|stash\\b(?!\\s+(?:push\\b(?:\\s+--(?!include-untracked\\b)\\s+\\S|\\s+--include-untracked\\b\\s+--\\s+\\S)|list\\b|show\\b|-h\\b|--help\\b|help\\b))" +
   "|reset\\s+--hard\\b" +
   "|clean\\s+-f?d\\b" +
   "|filter-branch\\b" +
@@ -141,9 +141,12 @@ const GIT_MUTATING_SUB =
   GIT_CONFIG_MUTATION;
 
 // `git status`/`git log`/`git diff` are read-only and stay allowed; mutating
-// forms are blocked on evasion-form reaches. `git stash push -- <pathspec>`
-// is allowed (pathspec-scoped, won't sweep other agents' in-flight work —
-// same safe shape as the bashInterceptor rule).
+// forms are blocked on evasion-form reaches. Read-only stash forms (`list`,
+// `show`, `help`/`--help`/`-h`) stay allowed; bare `git stash` (= `git stash
+// push`) and the mutating stash subcommands (`push`/`save`/`pop`/`apply`/
+// `drop`/`clear`/`branch`/`store`/`create`) stay blocked. `git stash push --
+// <pathspec>` is allowed (pathspec-scoped, won't sweep other agents'
+// in-flight work — same safe shape as the bashInterceptor rule).
 const GIT_MUTATING = `\\bgit\\s+(${GIT_MUTATING_SUB})`;
 
 // `command git push …` / `builtin git stash …`
@@ -381,7 +384,7 @@ const GIT_BRANCH_FIX =
 const GIT_FIX: Record<string, string> = {
   push: "commit locally and present the hash; `git push` needs explicit user authorization (ask). `git push --dry-run` and `git push -h` are allowed (information only).",
   stash:
-    "sanctioned stash shape: `git stash push -- <pathspec-you-own>` (optionally `--include-untracked`); otherwise commit the change.",
+    "read-only stash forms (`list`, `show`, `help`/`--help`/`-h`) are allowed; bare `git stash` (= `git stash push`) is blocked. Sanctioned mutating shape: `git stash push -- <pathspec-you-own>` (optionally `--include-untracked`); otherwise commit the change.",
   "reset --hard":
     "irreversible history mutation — inspect with `git status`/`git log`/`git diff` and ask the user before destroying state.",
   "clean -fd":

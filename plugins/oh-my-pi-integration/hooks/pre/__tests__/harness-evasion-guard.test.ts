@@ -28,6 +28,7 @@
 //     (identity is repo-configured; persistent config is the user's).
 
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -202,6 +203,7 @@ describe("evasionReason", () => {
   });
 
   test("blocks `git stash` pop/apply/drop but allows pathspec-scoped push", () => {
+    // Bare `git stash` (= `git stash push`) is mutating → blocked on every reach.
     expect(evasionReason("command git stash")).toContain(GIT_MUTATING_REASON);
     expect(evasionReason("builtin git stash pop")).toContain(GIT_MUTATING_REASON);
     expect(evasionReason('bash -c "git stash apply"')).toContain(GIT_MUTATING_REASON);
@@ -255,6 +257,74 @@ describe("evasionReason", () => {
     expect(evasionReason("git stash show")).toBeUndefined();
     expect(evasionReason("cd /a && git stash list")).toBeUndefined();
     expect(evasionReason('bash -c "git stash show"')).toBeUndefined();
+  });
+
+  // === F8: read-only stash forms pass; mutating forms stay blocked ======
+  test("F8: read-only stash forms pass on all reaches; mutating forms blocked", () => {
+    // Bare `git stash` (= `git stash push`) is mutating: blocked on chain/
+    // evasion reaches (single-segment bare reach is bashInterceptor's ask-gate).
+    expect(evasionReason("git stash")).toBeUndefined(); // bare = bashInterceptor's job
+    expect(evasionReason("cd /a && git stash")).toContain(GIT_MUTATING_REASON);
+    expect(evasionReason('bash -c "git stash"')).toContain(GIT_MUTATING_REASON);
+    expect(evasionReason("command git stash")).toContain(GIT_MUTATING_REASON);
+    expect(evasionReason("/usr/bin/git stash")).toContain(GIT_MUTATING_REASON);
+    expect(evasionReason("git stash list")).toBeUndefined();
+    expect(evasionReason("git stash show")).toBeUndefined();
+    expect(evasionReason("git stash show -p stash@{1}")).toBeUndefined();
+    expect(evasionReason("git stash show --stat stash@{0}")).toBeUndefined();
+    expect(evasionReason("cd /a && git stash show -p stash@{1}")).toBeUndefined();
+    expect(evasionReason('bash -c "git stash show -p"')).toBeUndefined();
+    expect(evasionReason("git stash help")).toBeUndefined();
+    expect(evasionReason("git stash --help")).toBeUndefined();
+    expect(evasionReason("git stash -h")).toBeUndefined();
+    expect(evasionReason("command git stash --help")).toBeUndefined();
+
+    // Mutating subcommands still blocked on chain/evasion reaches
+    // (`store` rewrites refs/stash; `create` writes objects — errs closed).
+    const mutating = [
+      "git stash pop",
+      "git stash apply",
+      "git stash apply stash@{1}",
+      "git stash drop",
+      "git stash drop stash@{0}",
+      "git stash clear",
+      "git stash save wip",
+      "git stash push -m x",
+      "git stash branch tmp stash@{0}",
+      "git stash store stash@{2}",
+      "git stash create",
+    ];
+    for (const cmd of mutating) {
+      expect(evasionReason(`cd /a && ${cmd}`)).toContain(GIT_MUTATING_REASON);
+      expect(evasionReason(`bash -c "${cmd}"`)).toContain(GIT_MUTATING_REASON);
+      expect(evasionReason(`command ${cmd}`)).toContain(GIT_MUTATING_REASON);
+    }
+
+    // F2 preserved: `push --include-untracked` without pathspec blocked;
+    // with explicit pathspec sanctioned.
+    expect(evasionReason("cd /a && git stash push --include-untracked")).toContain(GIT_MUTATING_REASON);
+    expect(evasionReason("git stash push --include-untracked -- p")).toBeUndefined();
+  });
+
+  test("config.yml stash mirror pattern agrees with the guard", () => {
+    const yml = readFileSync(join(import.meta.dir, "../../../../..", "agent/config.yml"), "utf8");
+    const m = yml.match(/- pattern: "([^"]*stash[^"]*)"/);
+    expect(m).toBeDefined();
+    const mirror = new RegExp((m as RegExpMatchArray)[1].replace(/\\\\/g, "\\"));
+    const blocked = (cmd: string) => mirror.test(cmd);
+    // Bare `git stash` (= `push`) hits the ask gate; read-only forms pass.
+    expect(blocked("git stash")).toBe(true);
+    expect(blocked("git stash list")).toBe(false);
+    expect(blocked("git stash show -p stash@{1}")).toBe(false);
+    expect(blocked("git stash --help")).toBe(false);
+    // Mutating forms hit the ask gate; pathspec-scoped push stays safe.
+    expect(blocked("git stash pop")).toBe(true);
+    expect(blocked("git stash drop")).toBe(true);
+    expect(blocked("git stash clear")).toBe(true);
+    expect(blocked("git stash push -m x")).toBe(true);
+    expect(blocked("git stash push --include-untracked")).toBe(true);
+    expect(blocked("git stash push --include-untracked -- p")).toBe(false);
+    expect(blocked("git stash push -- foo.txt")).toBe(false);
   });
 
   // === F3: missing destructive subcommands ===============================
@@ -333,7 +403,7 @@ describe("evasionReason", () => {
     expect(evasionReason("set -e; git reset --hard HEAD~1")).toContain(GIT_MUTATING_REASON);
     expect(evasionReason("cd /a; cd /b; git clean -fd")).toContain(GIT_MUTATING_REASON);
     expect(evasionReason("cd /a && cd /b && git branch -D feat/x")).toContain(GIT_MUTATING_REASON);
-    expect(evasionReason("cd /a && git stash")).toContain(GIT_MUTATING_REASON);
+    expect(evasionReason("cd /a && git stash drop")).toContain(GIT_MUTATING_REASON);
     expect(evasionReason("cd /a && git stash apply")).toContain(GIT_MUTATING_REASON);
     expect(evasionReason("cd /a && git commit --amend --no-edit")).toContain(GIT_MUTATING_REASON);
   });
@@ -343,7 +413,7 @@ describe("evasionReason", () => {
   // harness-interception purposes (the second segment executes).
   test("blocks single-`&` (background) chained prefix on mutating subcommands", () => {
     expect(evasionReason("cd /tmp & git push origin main")).toContain(GIT_MUTATING_REASON);
-    expect(evasionReason("cd /tmp & git stash")).toContain(GIT_MUTATING_REASON);
+    expect(evasionReason("cd /tmp & git stash pop")).toContain(GIT_MUTATING_REASON);
     expect(evasionReason("cd /tmp&git push")).toContain(GIT_MUTATING_REASON);
     expect(evasionReason("cd /tmp & git reset --hard HEAD~1")).toContain(GIT_MUTATING_REASON);
     expect(evasionReason("cd /tmp & git clean -fd")).toContain(GIT_MUTATING_REASON);
@@ -370,7 +440,7 @@ describe("evasionReason", () => {
   // === NEW: git -C / -c global-option prefix bypass ===================
   test("blocks `git -C /repo` global-option prefix on mutating subcommands", () => {
     expect(evasionReason("git -C /repo push origin main")).toContain(GIT_MUTATING_REASON);
-    expect(evasionReason("git -C /tmp stash")).toContain(GIT_MUTATING_REASON);
+    expect(evasionReason("git -C /tmp stash pop")).toContain(GIT_MUTATING_REASON);
     expect(evasionReason("git -C /tmp reset --hard HEAD~1")).toContain(GIT_MUTATING_REASON);
     expect(evasionReason("git -C /tmp clean -fd")).toContain(GIT_MUTATING_REASON);
     expect(evasionReason("git -C /tmp branch -D feat/x")).toContain(GIT_MUTATING_REASON);
@@ -472,7 +542,7 @@ describe("evasionReason", () => {
     // string is what gets executed and bashInterceptor never sees it.
     expect(evasionReason('xd -c "git push origin main"')).toContain(GIT_MUTATING_REASON);
     expect(evasionReason('lean-ctx -c "git push origin main"')).toContain(GIT_MUTATING_REASON);
-    expect(evasionReason('rtk -c "git stash"')).toContain(GIT_MUTATING_REASON);
+    expect(evasionReason('rtk -c "git stash pop"')).toContain(GIT_MUTATING_REASON); // bare stash is read-only
   });
 
   test("blocks --command and -e flag variants", () => {
@@ -693,9 +763,9 @@ describe("block reason evidence contract", () => {
     const push = evasionReason("cd /repo && git push origin main");
     expect(push).toContain("matched: `git push`");
     expect(push).toContain("(ask)");
-    const stash = evasionReason("git -C /repo stash");
+    const stash = evasionReason("git -C /repo stash drop");
     expect(stash).toContain("matched: `git stash`");
-    expect(stash).toContain("git stash push -- <pathspec-you-own>");
+    expect(stash).toContain("read-only stash forms");
   });
 
   test("write-target reasons echo the offending path", () => {
