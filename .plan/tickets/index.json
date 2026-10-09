@@ -61,7 +61,7 @@
       "validation"
     ],
     "source": ".plan/tickets/BUG-check-rules-sync-validatecondition-false-positives-on-yaml-a.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "BUG-CHECK-RUNNER-SUBPROCESSES-HAVE-NO-TIMEOUT-AND-CAN-HANG-THE-G": {
     "hash": "43f4ed1",
