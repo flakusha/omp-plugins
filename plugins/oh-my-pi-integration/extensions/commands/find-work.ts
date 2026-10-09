@@ -11,8 +11,13 @@
  *            priorities (P0..P6) | types (B1,F1,E1,T1)
  *   grouping: batches (section per domain; ask mode always groups by domain)
  *   filters: bugs | features | epics | tasks
+ *   flags:   -s/--search <terms...> (implies --fast) | -m/-d/--directive
+ *            <text...> | --fast | --max N | --page N | --source KEY
+ *            (repeatable) | --priority P0-P6 (repeatable) | --json
  *   directive: remaining free text — list/table: substring filter over
- *            id+title; ask: directive carried into the follow-up turn
+ *            id+title; ask: directive carried into the follow-up turn.
+ *            Flags stay parser-accepted mid-directive; --json suppresses
+ *            the ask dialog and emits the roster as JSON instead.
  *
  * Hyphenated sugar is accepted anywhere in the option region:
  * `list-order`, `list-letters`, `list-priorities`, `list-types`,
