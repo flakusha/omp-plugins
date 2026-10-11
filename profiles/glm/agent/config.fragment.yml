@@ -31,7 +31,7 @@ modelRoles:
 # mechanical work leaves the primary zai quota alone.
 task:
   agentModelOverrides:
-    sonic: opencode-go/mimo-v2.6-flash:low
+    sonic: zai/glm-5.3-flash:off
 ttsr:
   contextMode: discard
   interruptMode: tool-only
