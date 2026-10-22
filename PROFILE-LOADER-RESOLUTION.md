@@ -37,7 +37,7 @@ ship a layout that doesn't depend on the loader's resolution behavior.
 │   ├── config.yml
 │   ├── extensions/                     ← rules/hooks/extensions land here
 │   │   ├── index.ts                    ← integration extension entry
-│   │   ├── guards/{gpg,ssh,git-destructive}-guard.ts
+│   │   ├── guards/{credential,gpg,ssh,git-destructive}-guard.ts
 │   │   └── util/lint-feedback.ts
 │   ├── hooks/pre/
 │   │   ├── harness-evasion-guard.ts
@@ -128,7 +128,7 @@ manifest-resolved files do not.
 
 ```
 F <hash> agent/extensions/index.ts
-F <hash> agent/extensions/guards/{gpg,ssh,git-destructive}-guard.ts
+F <hash> agent/extensions/guards/{credential,gpg,ssh,git-destructive}-guard.ts
 F <hash> agent/extensions/util/lint-feedback.ts
 F <hash> agent/hooks/pre/harness-evasion-guard.ts
 F <hash> agent/hooks/pre/lean-ctx-native-reroute.ts
@@ -283,7 +283,7 @@ The four earlier rounds of advisory pressure pushed toward
 plugins/oh-my-pi-integration/
   extensions/
     index.ts                  ← integration runtime, loaded via ExtensionAPI
-    guards/{gpg,ssh,git-destructive}-guard.ts
+    guards/{credential,gpg,ssh,git-destructive}-guard.ts
     util/lint-feedback.ts
   hooks/
     pre/{harness-evasion-guard,lean-ctx-native-reroute}.ts
@@ -395,53 +395,24 @@ File the upstream issue first.
 
 ---
 
-## ⚠ Caveat — `omp --profile <name>` MUST run before installing this repo
+## Caveat — profile bootstrap (historical; superseded 2026-10-22)
 
 omp creates `~/.omp/profiles/<name>/agent/` **only on first invocation** of
-`omp --profile <name>`. Until that runs:
+`omp --profile <name>`. This section describes the pre-2026-10-22 state;
+the installer now **skips** a repo profile whose live home is absent —
+`skip: profiles/<name> (no live profile home at …)` — installs the rest of
+the bundle, and exits 0. No gate, no force-bootstrap, no mkdir side effect;
+run `omp --profile <name>` once, then re-install to lay the profile down.
+The notes below are retained for history:
 
-- `~/.omp/profiles/<name>/agent/` does not exist;
-- `scripts/install.ts` cannot write the per-profile `config.yml` /
-  `AGENTS.md` (the existing 1c step had a silent `continue` on this case);
-- the new 1d symlink step also skips the profile silently;
+- `~/.omp/profiles/<name>/agent/` does not exist until first invocation;
+- `scripts/install.ts` skips the per-profile `config.yml` / `AGENTS.md` for
+  that profile;
+- the 1d symlink step also skips the profile silently;
 - `--profile <name>` sessions consequently load **zero** user-authored
   rules (the manifest resolution bug from §"What the evidence says"
   above manifests as "I ran install but the rules don't fire under my
   named profile").
-
-This is the silent "install appears to succeed but does nothing under
-the named profile" trap.
-
-### How the installer now handles this
-
-`scripts/install.sh` was hardened 2026-08-25 to **fail loudly by default**
-when any repo profile is unbootstrapped. The installer prints the exact
-bootstrap command for each missing profile and exits with code 4:
-
-ERROR: 1 profile(s) ship in this repo with no installable payload (no
-config.yml / AGENTS.md in repo source, and no bootstrap dir on disk):
-       - minimax
-
-  Bootstrap with:  omp --profile <name> -p ""  or delete the profile
-```
-
-The bootstrap command (`omp --profile <name> -p ""`) is non-interactive
-and exits immediately after omp creates the profile dir; the
-`--print "bootstrap"` text is the minimal prompt to feed omp. Either
-form works.
-
-### Workflow (correct order)
-
-1. **First**: bootstrap every profile that ships in `profiles/`:
-   ```
-   omp --profile minimax  -p ""    # creates ~/.omp/profiles/minimax/agent/
-   ```
-2. **Then**: install the bundle:
-   ```
-   bun scripts/install.ts --target ~/.omp --live
-   ```
-3. **Verify**: launch under each profile and confirm rules fire
-   (verification checklist above).
 
 ---
 
@@ -550,6 +521,18 @@ any live run.
   dir. The `--ignore-unbootstrapped-profiles` flag is gone. Profiles
   whose source dir is empty AND whose dst dir is missing still fail
   loudly with the bootstrap command printed.
+
+- 2026-10-22: **Absent live profile home → skip with a notice; never
+  created.** Supersedes both entries above: the 2026-08-25 exit-4 gate
+  and the 2026-09-08 self-bootstrap mkdir are gone. A repo profile
+  whose live home `<target>/.omp/profiles/<name>/agent/` is absent is
+  skipped with `skip: profiles/<name> (no live profile home at ...)`
+  and the rest of the bundle installs (exit 0); omp itself creates the
+  home on the first `omp --profile <name>` run, and the next install
+  lays the profile down. Rationale: a missing profile home is not an
+  error, and creating one as an install side effect leaked unwanted
+  scaffolds into `~/.omp`. The fixture bootstrap in
+  `check-rules-sync.ts`/`check-shipment.ts` was removed accordingly.
 
 ---
 

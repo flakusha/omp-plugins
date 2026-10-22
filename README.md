@@ -8,7 +8,7 @@ project skill — all loadable into any omp profile.
 
 | Piece | Path | Loaded by omp via |
 |---|---|---|
-| Integration extension — engram memory auto-save + turn-start retrieval, receipt carriage, GPG/SSH hard-stop guards, global `/receipt` `/verify` `/recall` `/find-work` `/finalize` `/bookkeep` `/worktree` `/wt` `/ticket` commands | `plugins/oh-my-pi-integration/extensions/index.ts` (+ `guards/`, `receipt/`, `commands/`) | `package.json` → `omp.extensions` |
+| Integration extension — engram memory auto-save + turn-start retrieval, receipt carriage, GPG/SSH/credential hard-stop guards, global `/receipt` `/verify` `/recall` `/find-work` `/finalize` `/bookkeep` `/worktree` `/wt` `/ticket` commands | `plugins/oh-my-pi-integration/extensions/index.ts` (+ `guards/`, `receipt/`, `commands/`) | `package.json` → `omp.extensions` |
 | Universal project rules — harness behavior, tool-routing discipline, strict review standards, docs-and-planning audit, parallel-safe tests, config merge precedence, safe-command guards | `plugins/oh-my-pi-integration/rules/` | `~/.omp/agent/rules/` **and** `~/.omp/rules/` (both; root-level is picked up directly by omp) |
 | omp-specific universal agent rules (receipt contract) — one canonical document; each profile's `AGENTS.md` is an installer-managed symlink | `AGENTS.md` | `agent/AGENTS.md` + per-profile symlinks |
 | Agent config scaffold (no credentials) | `agent/config.yml` | `agent/config.yml` |
@@ -77,6 +77,11 @@ plugin can be installed directly with `omp plugin install`.
 - **Destructive-git guard** — notifies (never blocks) when a `git` command
   would destroy work (`reset --hard`, `clean -f`, `push -f`, `branch -D`,
   `stash`, `checkout --`, …) so the agent sees the risk before committing.
+- **Credential guard** — hard-blocks credential-scoped mutations: `git config`
+  writes at `--global`/`--system` scope (repo-local writes stay ask-gated via
+  the bash interceptor), `gh auth` state changes (`refresh`, `login`,
+  `logout`, `setup-git`, `token`; `status` allowed), and `ssh-add` key loads
+  (list flags allowed).
 - **Post-edit lint feedback** — after a successful `edit`/`write` of a TS
   file, runs the project's biome on that file and surfaces diagnostics in the
   tool result (best-effort, bounded; resolves the repo-local biome from
