@@ -28,7 +28,7 @@ import { formatTimeoutMessage, spawnWithTimeout } from "./spawn-timeout";
 
 const REPO_ROOT = process.env.OMP_CHECKS_ROOT ?? join(import.meta.dir, "..");
 const VALID_SCOPES: ReadonlySet<string> = new Set(["text", "thinking"]);
-const TOOL_SCOPE_RE = /^tool:[a-z][a-z0-9-]*(\([^)]*\))?$/;
+const TOOL_SCOPE_RE = /^tool:[a-z_][a-z0-9_-]*(\([^)]*\))?$/; // mirrors harness ttsr.ts #parseToolScopeToken minus digit-led names; underscores allowed (MCP names carry them)
 const FRONTMATTER_RE = /^---\n([\s\S]*?)\n---\n/;
 
 /** Python repr()-style rendering for failure messages: strings single-quoted, absent fields None. */
