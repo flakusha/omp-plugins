@@ -43,8 +43,17 @@ describe("check-coverage main() usage", () => {
 const describeGate = describe.skipIf(process.env.OMP_COVERAGE_CHILD === "1");
 
 describeGate("check-coverage main() gate", () => {
-  test("passes under a permissive minimum and fails under an impossible one", async () => {
+  // One full-suite spawn per test: each leg's budget (240s) strictly dominates
+  // the spawned gate's own internal cap (DEFAULT_TIMEOUT_MS = 120s), so the
+  // outer per-test timeout can never decide the outcome — the assertion is
+  // settled by the gate's exit code, deterministically, even under CI-grade
+  // CPU contention (the combined legs were observed at ~45s isolated and once
+  // tripped the old shared 120s budget under load).
+  test("passes under a permissive minimum", async () => {
     expect(await checkCoverageMain(["--min=0"])).toBe(0);
+  }, 240_000);
+
+  test("fails under an impossible minimum", async () => {
     expect(await checkCoverageMain(["--min=100"])).toBe(1);
-  }, 120000);
+  }, 240_000);
 });
