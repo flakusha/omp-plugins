@@ -13,7 +13,6 @@ contextPromotion:
 memory:
   backend: mnemopi
 providers:
-  memoryModel: lfm2-1.2b
   maxInFlightRequests:
     anthropic: 1
     opencode-go: 20
@@ -152,3 +151,5 @@ display:
   showTokenUsage: true
   showTurnTime: true
   cacheMissMarker: true
+dev:
+  autoqaConsent: granted
