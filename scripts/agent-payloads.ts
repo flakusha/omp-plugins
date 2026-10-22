@@ -22,6 +22,7 @@ export const AGENT_PAYLOADS: readonly [string, string][] = [
   ["extensions/guards/gpg-guard.ts", "extensions/guards/gpg-guard.ts"],
   ["extensions/guards/ssh-guard.ts", "extensions/guards/ssh-guard.ts"],
   ["extensions/guards/git-destructive-guard.ts", "extensions/guards/git-destructive-guard.ts"],
+  ["extensions/guards/credential-guard.ts", "extensions/guards/credential-guard.ts"],
   ["extensions/receipt/receipt.ts", "extensions/receipt/receipt.ts"],
   ["extensions/receipt/receipt-doc.ts", "extensions/receipt/receipt-doc.ts"],
   ["extensions/receipt/receipt-parse.ts", "extensions/receipt/receipt-parse.ts"],

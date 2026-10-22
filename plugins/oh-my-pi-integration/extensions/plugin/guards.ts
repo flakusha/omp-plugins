@@ -6,6 +6,7 @@
 
 import type { ExtensionAPI, ExtensionContext, ToolResultEvent } from "@oh-my-pi/pi-coding-agent";
 import { isToolCallEventType } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
+import { credentialMutationReason } from "../guards/credential-guard";
 import { GIT_DESTRUCTIVE_NOTICE, isDestructiveGitCommand } from "../guards/git-destructive-guard";
 import { GPG_BLOCK_REASON, gpgSignHardStop, isGpgTamperCommand } from "../guards/gpg-guard";
 import { isSshTamperCommand, SSH_BLOCK_REASON, sshSockHardStop } from "../guards/ssh-guard";
@@ -79,6 +80,23 @@ export function registerSshGuard(pi: ExtensionAPI): void {
       );
     }
     return { content: [{ type: "text", text: directive }], isError: true };
+  });
+}
+
+/**
+ * Register the credential hard-stop guard: global/system git config writes,
+ * `gh auth` state mutations, and `ssh-add` key unlocks are outright blocked —
+ * credential and machine-wide config activity belongs to the user, never
+ * ask-gated for agents.
+ */
+export function registerCredentialGuard(pi: ExtensionAPI): void {
+  pi.on("tool_call", (event) => {
+    if (!isToolCallEventType("bash", event)) return;
+    const { command } = event.input;
+    if (!command || command.startsWith("#")) return;
+    const reason = credentialMutationReason(command);
+    if (!reason) return;
+    return { block: true, reason };
   });
 }
 

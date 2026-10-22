@@ -3,6 +3,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
+import {
+  GH_AUTH_MUTATION_REASON,
+  GIT_GLOBAL_CONFIG_REASON,
+  SSH_ADD_UNLOCK_REASON,
+} from "../guards/credential-guard";
 import { GIT_DESTRUCTIVE_NOTICE } from "../guards/git-destructive-guard";
 import { GPG_BLOCK_REASON } from "../guards/gpg-guard";
 import { SSH_BLOCK_REASON } from "../guards/ssh-guard";
@@ -190,7 +195,7 @@ describe("integrationPlugin — registration", () => {
   test("registers every handler and the plugin label", () => {
     const pi = new FakePi();
     integrationPlugin(pi as unknown as ExtensionAPI);
-    expect(pi.handlers.get("tool_call")).toHaveLength(3);
+    expect(pi.handlers.get("tool_call")).toHaveLength(4);
     expect(pi.handlers.get("tool_result")).toHaveLength(5);
     for (const event of [
       "turn_start",
@@ -246,6 +251,33 @@ describe("integrationPlugin — tool_call wiring", () => {
     const blocked = results.filter(isBlockFlag);
     expect(blocked).toHaveLength(1);
     expect(reasonText(blocked[0])).toBe(SSH_BLOCK_REASON);
+  });
+
+  test("blocks credential vectors (config scope write, gh auth mutation, key unlock)", async () => {
+    const pi = new FakePi();
+    integrationPlugin(pi as unknown as ExtensionAPI);
+    for (const [command, reason] of [
+      [
+        "git config --global credential.https://github.com.helper osxkeychain",
+        GIT_GLOBAL_CONFIG_REASON,
+      ],
+      ["gh auth refresh -h github.com -s workflow", GH_AUTH_MUTATION_REASON],
+      ["ssh-add ~/.ssh/github_id_ed", SSH_ADD_UNLOCK_REASON],
+    ] as const) {
+      const results = await pi.emit("tool_call", bashCallEvent(command), makeCtx("/repo"));
+      const blocked = results.filter(isBlockFlag);
+      expect(blocked, command).toHaveLength(1);
+      expect(reasonText(blocked[0]), command).toBe(reason);
+    }
+  });
+
+  test("credential reads pass the guard untouched", async () => {
+    const pi = new FakePi();
+    integrationPlugin(pi as unknown as ExtensionAPI);
+    for (const command of ["gh auth status", "ssh-add -l", "git config --global --get user.name"]) {
+      const results = await pi.emit("tool_call", bashCallEvent(command), makeCtx("/repo"));
+      expect(results.filter(isBlockFlag), command).toHaveLength(0);
+    }
   });
 
   test("non-bash tool calls pass every handler untouched", async () => {

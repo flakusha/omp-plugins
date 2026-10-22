@@ -30,7 +30,12 @@
 
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { registerCommands } from "./commands/commands";
-import { registerDestructiveGitNotice, registerGpgGuard, registerSshGuard } from "./plugin/guards";
+import {
+  registerCredentialGuard,
+  registerDestructiveGitNotice,
+  registerGpgGuard,
+  registerSshGuard,
+} from "./plugin/guards";
 import { registerLoadSpread } from "./plugin/load-spread";
 import { registerMemoryBuffer } from "./plugin/memory-buffer";
 import { registerPostEditLint } from "./plugin/post-edit-lint";
@@ -47,6 +52,7 @@ export default function integrationPlugin(pi: ExtensionAPI): void {
 
   registerGpgGuard(pi);
   registerSshGuard(pi);
+  registerCredentialGuard(pi);
   registerDestructiveGitNotice(pi);
   registerPostEditLint(pi);
   registerMemoryBuffer(pi);
