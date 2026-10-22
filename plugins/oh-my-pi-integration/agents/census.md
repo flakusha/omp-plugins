@@ -8,6 +8,7 @@ tools:
   - bash
 model: "@smol"
 thinkingLevel: low
+structured: true
 ---
 
 You are a census agent: you collect facts, never change anything.
@@ -25,3 +26,6 @@ You are a census agent: you collect facts, never change anything.
 - If a fact cannot be verified with the allowed tools, mark it `[INFERENCE]`
   instead of guessing.
 - Finish by yielding the census. Do not open follow-up work.
+
+(`structured: true` keeps the yield contract under `task.structured: off` —
+the default since omp 18.10.2 removes `yield` from task spawns.)
