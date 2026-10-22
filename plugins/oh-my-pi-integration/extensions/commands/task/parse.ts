@@ -42,26 +42,38 @@ export type { SkillsMode } from "./flags";
 export { isGateCsv, TaskArgError, taskSlug } from "./flags";
 
 /** Flags that consume a value via requireValue/parseCount/parseSkills. */
-const VALUE_FLAG_TOKENS = new Set([
-  "-m",
-  "-d",
-  "--message",
-  "--directive",
-  "-j",
-  "--jobs",
-  "-a",
-  "--agents",
-  "--good",
-  "--fast",
-  "-g",
-  "--gates",
-]);
+const VALUE_FLAG_TOKENS: Record<string, true> = {
+  "-m": true,
+  "-d": true,
+  "--message": true,
+  "--directive": true,
+  "-j": true,
+  "--jobs": true,
+  "-a": true,
+  "--agents": true,
+  "--good": true,
+  "--fast": true,
+  "-g": true,
+  "--gates": true,
+};
 
 /** Mode/value flags beyond the value-flag group. */
-const MODE_FLAG_TOKENS = new Set(["--strict", "--shallow", "--deep", "-s", "--skills", "--base"]);
+const MODE_FLAG_TOKENS: Record<string, true> = {
+  "--strict": true,
+  "--shallow": true,
+  "--deep": true,
+  "-s": true,
+  "--skills": true,
+  "--base": true,
+};
 
 /** Repeatable/accumulating flags. */
-const LIST_FLAG_TOKENS = new Set(["--tickets", "--follow", "--careful", "--docs"]);
+const LIST_FLAG_TOKENS: Record<string, true> = {
+  "--tickets": true,
+  "--follow": true,
+  "--careful": true,
+  "--docs": true,
+};
 
 /** Mutable parser state threaded through the per-flag appliers. */
 interface TaskParseState {
@@ -216,11 +228,11 @@ function applyToken(st: TaskParseState, args: string[], start: number, raw: stri
     if (v !== undefined) cursor.i++;
     return v;
   };
-  if (VALUE_FLAG_TOKENS.has(token)) applyValueFlag(st, token, nextValue);
-  else if (MODE_FLAG_TOKENS.has(token)) applyModeFlag(st, token, nextValue);
+  if (VALUE_FLAG_TOKENS[token] === true) applyValueFlag(st, token, nextValue);
+  else if (MODE_FLAG_TOKENS[token] === true) applyModeFlag(st, token, nextValue);
   else if (token === "-w" || token === "--worktree")
     applyWorktreeFlag(st, cursor, nextValue, inline);
-  else if (LIST_FLAG_TOKENS.has(token)) applyListFlag(st, token, nextValue);
+  else if (LIST_FLAG_TOKENS[token] === true) applyListFlag(st, token, nextValue);
   return cursor.i;
 }
 
