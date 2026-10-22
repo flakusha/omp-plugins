@@ -7,7 +7,6 @@ import {
   readFileSync,
   readlinkSync,
   rmSync,
-  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -42,6 +41,13 @@ afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/** Pre-create a live profile home (what `omp --profile <name>` does on first run). */
+function seedProfileHome(target: string, name: string): string {
+  const dir = join(target, ".omp", "profiles", name, "agent");
+  mkdirSync(dir, { recursive: true });
+  return dir;
+}
 
 // ---- manifest -------------------------------------------------------------
 
@@ -274,18 +280,30 @@ describe("fix regressions at runInstall level", () => {
     const victimText = readFileSync(victimCfg, "utf8");
     expect(victimText).toBe(personal);
   });
-  test("install bootstraps a profile dir from repo source instead of failing", async () => {
-    const t = tempDir("p0-bootstrap-");
+  test("absent live profile home is skipped with a notice, not created", async () => {
+    const t = tempDir("p0-skip-absent-");
     const rc = await runInstall(["--target", t]);
     expect(rc).toBe(0);
-    const profileAgent = join(t, ".omp", "profiles", "minimax", "agent");
-    expect(statSync(profileAgent).isDirectory()).toBe(true);
-    expect(readFileSync(join(profileAgent, "config.yml"), "utf8")).toMatch(/setupVersion: 2/);
-    expect(readFileSync(join(profileAgent, "AGENTS.md"), "utf8").length).toBeGreaterThan(100);
+    // Missing home never created as a side effect; the rest still installs.
+    expect(existsSync(join(t, ".omp", "profiles"))).toBe(false);
+    expect(readFileSync(join(t, ".omp", "agent", "config.yml"), "utf8")).toContain(
+      "setupVersion: 2",
+    );
+  });
+
+  test("present live profile home installs the assembled config and symlinks", async () => {
+    const t = tempDir("p0-present-");
+    const glmAgent = seedProfileHome(t, "glm");
+    const rc = await runInstall(["--target", t]);
+    expect(rc).toBe(0);
+    expect(readFileSync(join(glmAgent, "config.yml"), "utf8")).toMatch(/setupVersion: 2/);
+    expect(readFileSync(join(glmAgent, "AGENTS.md"), "utf8").length).toBeGreaterThan(100);
+    expect(readlinkSync(join(glmAgent, "rules"))).toBe("../../../agent/rules");
   });
 
   test("ships the receipt extension and symlinks the profile AGENTS.md", async () => {
     const t = tempDir("p0-receipt-");
+    seedProfileHome(t, "minimax");
     expect(await runInstall(["--target", t])).toBe(0);
     expect(existsSync(join(t, ".omp", "agent", "extensions", "receipt", "receipt.ts"))).toBe(true);
     expect(existsSync(join(t, ".omp", "agent", "extensions", "commands", "commands.ts"))).toBe(
@@ -308,6 +326,7 @@ describe("fix regressions at runInstall level", () => {
   });
   test("ships APPEND_SYSTEM.md and symlinks it into profiles", async () => {
     const t = tempDir("p0-append-");
+    seedProfileHome(t, "minimax");
     expect(await runInstall(["--target", t])).toBe(0);
     const canonical = readFileSync(join(t, ".omp", "agent", "APPEND_SYSTEM.md"), "utf8");
     expect(canonical.trim().length).toBeGreaterThan(0);
@@ -319,6 +338,7 @@ describe("fix regressions at runInstall level", () => {
 
   test("keeps a diverged profile APPEND_SYSTEM.md and swaps it only under --force", async () => {
     const t = tempDir("p0-append-diverge-");
+    seedProfileHome(t, "minimax");
     await runInstall(["--target", t]);
     const link = join(t, ".omp", "profiles", "minimax", "agent", "APPEND_SYSTEM.md");
     rmSync(link);
@@ -332,6 +352,7 @@ describe("fix regressions at runInstall level", () => {
 
   test("keeps a diverged profile AGENTS.md and swaps it only under --force", async () => {
     const t = tempDir("p0-agents-diverge-");
+    seedProfileHome(t, "minimax");
     await runInstall(["--target", t]);
     const link = join(t, ".omp", "profiles", "minimax", "agent", "AGENTS.md");
     rmSync(link);
@@ -561,6 +582,8 @@ describe("assembleProfileConfig (fragment deep-merge)", () => {
 describe("profile fragments (runInstall)", () => {
   test("assembles fragment profiles over the base config and lands runtime symlinks", async () => {
     const t = tempDir("installer-frag-");
+    seedProfileHome(t, "glm");
+    seedProfileHome(t, "minimax");
     const rc = await runInstall(["--target", t]);
     expect(rc).toBe(0);
 
@@ -577,7 +600,7 @@ describe("profile fragments (runInstall)", () => {
     const mm = parseYaml(
       readFileSync(join(t, ".omp", "profiles", "minimax", "agent", "config.yml"), "utf8"),
     );
-    expect(mm.modelRoles.default).toBe("minimax-code/MiniMax-M3.1-Flash-Preview");
+    expect(mm.modelRoles.default).toBe("minimax-code/MiniMax-M3.1-Flash");
     expect(mm.compaction.thresholdTokens).toBe(200000);
     expect(mm.bashInterceptor.enabled).toBe(true);
 

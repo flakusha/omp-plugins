@@ -330,8 +330,12 @@ the installer symlinks every profile to the canonical `~/.omp/agent/AGENTS.md`, 
 same document loads once under any profile. Profile settings override the base
 `~/.omp/agent/` defaults.
 
-The bundle ships a `profiles/` directory in the repo; the installer scaffolds any
-profile it finds there (currently `minimax` and `glm`). Profile configs are
+The bundle ships a `profiles/` directory in the repo; the installer lays down any
+profile it finds there (currently `minimax` and `glm`) whose live home
+`~/.omp/profiles/<name>/agent/` already exists — omp creates that dir on the
+first `omp --profile <name>` run. A repo profile whose live home is absent is
+skipped with a notice (the missing home is never created as a side effect).
+Profile configs are
 developed as **fragments**: `profiles/<name>/agent/config.fragment.yml` holds
 only the per-profile deltas (model roles, theme, provider quirks, compaction),
 and the installer deep-merges each fragment over `agent/config.yml` (the base)
@@ -346,10 +350,10 @@ override). To add a new profile:
 2. Optionally add `profiles/<name>/agent/config.yml` for a full config override
    (agent rules are universal — the installer links the profile to the canonical
    `AGENTS.md` automatically).
-3. Bootstrap it with `omp --profile <name> -p ""` (omp creates
+3. Bootstrap the live home with `omp --profile <name> -p ""` (omp creates
    `~/.omp/profiles/<name>/agent/` on first invocation), then run
-   `bun scripts/install.ts --target ~/.omp --live` — the profile is scaffolded
-   automatically.
+   `bun scripts/install.ts --target ~/.omp --live` — the profile is laid down
+   then. Until the home exists, the installer skips the entry with a notice.
 
 Switch profiles at runtime:
 

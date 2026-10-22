@@ -20,7 +20,7 @@
 //     explicit SKIP line and the script exits 0 (the .sh would fail hard);
 //   - env `OMP_CHECKS_ROOT` overrides the repo root (test fixture support).
 
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
@@ -172,19 +172,6 @@ export function schemaSummary(result: SchemaResult): string {
   return `checked ${result.checked} rules, ${result.failures.length} failures`;
 }
 
-/**
- * Pre-creates the profile fixture dirs a real `omp --profile <name>` run would have
- * made, so the installer's prerequisite gate (PROFILE-LOADER-RESOLUTION.md) does
- * not abort with exit 4. This exercises the install path, not the gate.
- */
-function bootstrapProfileFixture(target: string): void {
-  const profilesDir = join(REPO_ROOT, "profiles");
-  if (!existsSync(profilesDir)) return;
-  for (const ent of readdirSync(profilesDir, { withFileTypes: true })) {
-    if (!ent.isDirectory() || !existsSync(join(profilesDir, ent.name, "agent"))) continue;
-    mkdirSync(join(target, ".omp", "profiles", ent.name, "agent"), { recursive: true });
-  }
-}
 
 /**
  * Lines the installer dry-run prints mentioning `.omp/(agent/)?rules/` — one per
@@ -196,7 +183,6 @@ export async function countLaidDownRules(): Promise<number | undefined> {
   if (!existsSync(installer)) return undefined;
   const tmp = mkdtempSync(join(tmpdir(), "rules-check-"));
   try {
-    bootstrapProfileFixture(tmp);
     const run = await spawnWithTimeout(
       [process.execPath, installer, "--dry-run", "--target", tmp],
       {

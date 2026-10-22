@@ -10,8 +10,8 @@
 //
 // The CLI entry point is scripts/install.ts; everything behavioral lives here.
 // Semantics mirror install.sh exactly: same flags, exit codes (2 unknown
-// option / 3 dangerous or live target / 4 unbootstrapped profiles / 1 missing
-// plugin source), same stdout line formats, manifest-driven update/reconcile,
+// option / 3 dangerous or live target / 1 missing plugin source), same
+// stdout line formats, manifest-driven update/reconcile,
 // profile runtime symlinks, plugin lock JSON, and config.yml pattern merging
 // (`.merged`-free: the merge result is written atomically via temp+rename).
 import type { Dirent } from "node:fs";
@@ -719,7 +719,13 @@ async function syncOneProfile(ctx: InstallCtx, name: string): Promise<void> {
   } catch {
     srcNames = [];
   }
-  if (!bootstrapProfileAgentDir(ctx, profileAgentDir, srcNames)) return;
+  if (!isDirectory(profileAgentDir)) {
+    // No live profile home (omp creates ~/.omp/profiles/<name>/agent/ on the
+    // first `omp --profile <name>` run). Skip the whole entry with a notice —
+    // never create the missing home as a side effect.
+    ctx.deps.out(`    skip: profiles/${name} (no live profile home at ${profileAgentDir})`);
+    return;
+  }
   ctx.deps.out(`    profile: ${name}`);
   await syncAgentDefinitions(ctx, profileAgentDir, `.omp/profiles/${name}/`);
   // config.yml (full override) wins over config.fragment.yml (deep-merged
@@ -743,27 +749,6 @@ async function syncOneProfile(ctx: InstallCtx, name: string): Promise<void> {
   }
 }
 
-/**
- * Ensure the profile's agent/ dst exists when src ships a payload file.
- * Returns true when the profile should be synced; false to skip.
- */
-function bootstrapProfileAgentDir(
-  ctx: InstallCtx,
-  profileAgentDir: string,
-  srcNames: string[],
-): boolean {
-  if (isDirectory(profileAgentDir)) return true;
-  const hasPayload = srcNames.some(
-    (b) => b === "config.yml" || b === "AGENTS.md" || b === "config.fragment.yml",
-  );
-  if (!hasPayload) return false;
-  if (!ctx.flags.dryRun) {
-    mkdirSync(profileAgentDir, { recursive: true });
-  } else {
-    ctx.deps.out(`  + mkdir ${profileAgentDir} (bootstrap from repo source)`);
-  }
-  return true;
-}
 
 /** Sync a profile's full `config.yml` override; warn when fragment also ships. */
 async function syncProfileConfigOverride(
@@ -862,9 +847,8 @@ function syncProfileSymlinks(ctx: InstallCtx): void {
 function syncOneProfileSymlinks(ctx: InstallCtx, name: string): void {
   const profileAgentDir = join(ctx.ompRoot, "profiles", name, "agent");
   if (!isDirectory(profileAgentDir)) {
-    // syncProfilePayloads is responsible for bootstrapping; if it skipped
-    // this profile (no repo source and no dst), symlinks have nothing to
-    // attach to. Silently no-op — the gate already surfaced empty profiles.
+    // No live profile home — syncOneProfile already printed the skip notice;
+    // symlinks have nothing to attach to. Silently no-op.
     return;
   }
   ctx.deps.out(`==> profile runtime symlinks: ${name}`);
@@ -1138,25 +1122,6 @@ function runGates(ctx: InstallCtx): number | null {
     deps.err("       pass --live if you intentionally mean to update your live");
     deps.err("       ~/.omp profile.");
     return 3;
-  }
-  const emptyProfiles = ctx.profiles.filter((name) => {
-    const srcDir = join(ctx.repoRoot, "profiles", name, "agent");
-    let srcNames: string[] = [];
-    try {
-      srcNames = readdirSync(srcDir).filter(
-        (b) => b === "config.yml" || b === "AGENTS.md" || b === "config.fragment.yml",
-      );
-    } catch {
-      srcNames = [];
-    }
-    const dstDir = join(ctx.ompRoot, "profiles", name, "agent");
-    return srcNames.length === 0 && !isDirectory(dstDir);
-  });
-  if (emptyProfiles.length > 0) {
-    deps.err(
-      `ERROR: ${emptyProfiles.length} profile(s) ship in this repo with no installable payload (no config.yml / config.fragment.yml / AGENTS.md in repo source, and no bootstrap dir on disk):`,
-    );
-    return 4;
   }
   return null;
 }

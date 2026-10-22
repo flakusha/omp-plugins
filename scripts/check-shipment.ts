@@ -22,7 +22,6 @@
 import {
   type Dirent,
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -36,19 +35,6 @@ import { formatTimeoutMessage, spawnWithTimeout } from "./spawn-timeout";
 
 const REPO_ROOT = process.env.OMP_CHECKS_ROOT ?? join(import.meta.dir, "..");
 
-/**
- * Pre-creates the profile fixture dirs a real `omp --profile <name>` run would have
- * made, so the installer's prerequisite gate (PROFILE-LOADER-RESOLUTION.md) does
- * not abort with exit 4. This exercises the install path, not the gate.
- */
-function bootstrapProfileFixture(target: string): void {
-  const profilesDir = join(REPO_ROOT, "profiles");
-  if (!existsSync(profilesDir)) return;
-  for (const ent of readdirSync(profilesDir, { withFileTypes: true })) {
-    if (!ent.isDirectory() || !existsSync(join(profilesDir, ent.name, "agent"))) continue;
-    mkdirSync(join(target, ".omp", "profiles", ent.name, "agent"), { recursive: true });
-  }
-}
 
 /** Recursive count of directories named `name` under root (find -type d -name). */
 export function countDirsNamed(root: string, name: string): number {
@@ -214,7 +200,6 @@ function checkPayloadCompletenessReport(): string | undefined {
 export async function main(): Promise<number> {
   const tmp = mkdtempSync(join(tmpdir(), "ship-check-"));
   try {
-    bootstrapProfileFixture(tmp);
     console.log(`==> shipment check (install into ${tmp})`);
     const installer = join(REPO_ROOT, "scripts", "install.ts");
     if (!existsSync(installer)) {
