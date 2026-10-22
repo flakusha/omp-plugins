@@ -242,13 +242,21 @@ describe("evasionReason", () => {
   // === F2: stash push --include-untracked requires pathspec ==============
   test("F2: stash push --include-untracked without pathspec is blocked", () => {
     // No pathspec → blocked on chain/evasion reaches (bare is bashInterceptor's job)
-    expect(evasionReason("cd /a && git stash push --include-untracked")).toContain(GIT_MUTATING_REASON);
-    expect(evasionReason('bash -c "git stash push --include-untracked"')).toContain(GIT_MUTATING_REASON);
-    expect(evasionReason("command git stash push --include-untracked")).toContain(GIT_MUTATING_REASON);
+    expect(evasionReason("cd /a && git stash push --include-untracked")).toContain(
+      GIT_MUTATING_REASON,
+    );
+    expect(evasionReason('bash -c "git stash push --include-untracked"')).toContain(
+      GIT_MUTATING_REASON,
+    );
+    expect(evasionReason("command git stash push --include-untracked")).toContain(
+      GIT_MUTATING_REASON,
+    );
     // With pathspec → allowed
     expect(evasionReason("git stash push --include-untracked -- foo.txt")).toBeUndefined();
     expect(evasionReason("cd /a && git stash push --include-untracked -- foo.txt")).toBeUndefined();
-    expect(evasionReason('bash -c "git stash push --include-untracked -- foo.txt"')).toBeUndefined();
+    expect(
+      evasionReason('bash -c "git stash push --include-untracked -- foo.txt"'),
+    ).toBeUndefined();
     // Plain pathspec (no --include-untracked) → allowed
     expect(evasionReason("git stash push -- foo.txt")).toBeUndefined();
     expect(evasionReason("cd /a && git stash push -- foo.txt")).toBeUndefined();
@@ -302,7 +310,9 @@ describe("evasionReason", () => {
 
     // F2 preserved: `push --include-untracked` without pathspec blocked;
     // with explicit pathspec sanctioned.
-    expect(evasionReason("cd /a && git stash push --include-untracked")).toContain(GIT_MUTATING_REASON);
+    expect(evasionReason("cd /a && git stash push --include-untracked")).toContain(
+      GIT_MUTATING_REASON,
+    );
     expect(evasionReason("git stash push --include-untracked -- p")).toBeUndefined();
   });
 

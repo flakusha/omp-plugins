@@ -749,7 +749,6 @@ async function syncOneProfile(ctx: InstallCtx, name: string): Promise<void> {
   }
 }
 
-
 /** Sync a profile's full `config.yml` override; warn when fragment also ships. */
 async function syncProfileConfigOverride(
   ctx: InstallCtx,

@@ -55,26 +55,28 @@ export interface PendingSpawnText {
 /** FIFO per agent name: parallel spawns dispatch tool_call before spawn. */
 const pendingSpawns = new Map<string, PendingSpawnText[]>();
 
+/** Stash one task entry; no-op for malformed or empty entries. */
+function stashTaskEntry(entry: unknown): void {
+  if (typeof entry !== "object" || entry === null) return;
+  const record = entry as Record<string, unknown>;
+  const assignment = typeof record.task === "string" ? record.task : "";
+  if (assignment.trim().length === 0) return;
+  const agent =
+    typeof record.agent === "string" && record.agent.trim().length > 0
+      ? record.agent.trim()
+      : "task";
+  const solutionSpace = typeof record.solutionSpace === "string" ? record.solutionSpace : undefined;
+  const queue = pendingSpawns.get(agent) ?? [];
+  queue.push({ assignment, solutionSpace });
+  pendingSpawns.set(agent, queue);
+}
+
 /** Record a `task` tool call's per-task text for the next spawn of each agent. */
 export function stashTaskInput(event: ToolCallEvent): void {
   if (event.toolName !== "task") return;
   const input = event.input as Record<string, unknown>;
   const tasks = Array.isArray(input.tasks) ? input.tasks : [];
-  for (const entry of tasks) {
-    if (typeof entry !== "object" || entry === null) continue;
-    const record = entry as Record<string, unknown>;
-    const assignment = typeof record.task === "string" ? record.task : "";
-    if (assignment.trim().length === 0) continue;
-    const agent =
-      typeof record.agent === "string" && record.agent.trim().length > 0
-        ? record.agent.trim()
-        : "task";
-    const solutionSpace =
-      typeof record.solutionSpace === "string" ? record.solutionSpace : undefined;
-    const queue = pendingSpawns.get(agent) ?? [];
-    queue.push({ assignment, solutionSpace });
-    pendingSpawns.set(agent, queue);
-  }
+  for (const entry of tasks) stashTaskEntry(entry);
 }
 
 /** Consume the next stashed text for this agent, if any. */

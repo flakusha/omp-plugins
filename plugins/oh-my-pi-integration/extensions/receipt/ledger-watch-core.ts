@@ -50,53 +50,62 @@ export interface LedgerReadResult {
   pending: Buffer;
 }
 
+/** Populate `rec.error` from a v2 record's error object, if well-formed. */
+function applyRecordError(rec: LedgerWatchRecord, raw: unknown): void {
+  if (!raw || typeof raw !== "object") return;
+  const e = raw as Record<string, unknown>;
+  if (typeof e.message !== "string") return;
+  rec.error = {
+    message: e.message,
+    ...(typeof e.code === "string" ? { code: e.code } : {}),
+    ...(Array.isArray(e.gates)
+      ? { gates: e.gates.filter((g): g is string => typeof g === "string") }
+      : {}),
+  };
+}
+
+/** Normalize a v2 line; the caller has already checked msg/ts. */
+function normalizeV2(r: Record<string, unknown>): LedgerWatchRecord | null {
+  if (typeof r.agent !== "string" || typeof r.state !== "string" || typeof r.seq !== "number") {
+    return null;
+  }
+  const rec: LedgerWatchRecord = {
+    v: 2,
+    ts: r.ts as string,
+    pid: typeof r.pid === "number" ? r.pid : 0,
+    cmd: typeof r.cmd === "string" ? r.cmd : "",
+    branch: typeof r.branch === "string" ? r.branch : "",
+    msg: r.msg as string,
+    agent: r.agent,
+    state: r.state as LedgerWatchRecord["state"],
+    seq: r.seq,
+  };
+  applyRecordError(rec, r.error);
+  return rec;
+}
+
+/** Normalize a v1 line; the caller has already checked msg/ts. */
+function normalizeV1(r: Record<string, unknown>, pid: number): LedgerWatchRecord {
+  return {
+    v: 2,
+    ts: r.ts as string,
+    pid,
+    cmd: typeof r.cmd === "string" ? r.cmd : "",
+    branch: typeof r.branch === "string" ? r.branch : "",
+    msg: r.msg as string,
+    agent: `pid:${pid}`,
+    state: "observed",
+    seq: 0,
+  };
+}
+
 /** Normalize one parsed JSON line to the v2 view; null when unrecognizable. */
 export function normalizeRecord(parsed: unknown): LedgerWatchRecord | null {
   if (!parsed || typeof parsed !== "object") return null;
   const r = parsed as Record<string, unknown>;
   if (typeof r.msg !== "string" || typeof r.ts !== "string") return null;
-  if (r.v === 2) {
-    if (typeof r.agent !== "string" || typeof r.state !== "string" || typeof r.seq !== "number") {
-      return null;
-    }
-    const rec: LedgerWatchRecord = {
-      v: 2,
-      ts: r.ts,
-      pid: typeof r.pid === "number" ? r.pid : 0,
-      cmd: typeof r.cmd === "string" ? r.cmd : "",
-      branch: typeof r.branch === "string" ? r.branch : "",
-      msg: r.msg,
-      agent: r.agent,
-      state: r.state as LedgerWatchRecord["state"],
-      seq: r.seq,
-    };
-    if (r.error && typeof r.error === "object") {
-      const e = r.error as Record<string, unknown>;
-      if (typeof e.message === "string") {
-        rec.error = {
-          message: e.message,
-          ...(typeof e.code === "string" ? { code: e.code } : {}),
-          ...(Array.isArray(e.gates)
-            ? { gates: e.gates.filter((g): g is string => typeof g === "string") }
-            : {}),
-        };
-      }
-    }
-    return rec;
-  }
-  if (r.v === 1 && typeof r.pid === "number") {
-    return {
-      v: 2,
-      ts: r.ts,
-      pid: r.pid,
-      cmd: typeof r.cmd === "string" ? r.cmd : "",
-      branch: typeof r.branch === "string" ? r.branch : "",
-      msg: r.msg,
-      agent: `pid:${r.pid}`,
-      state: "observed",
-      seq: 0,
-    };
-  }
+  if (r.v === 2) return normalizeV2(r);
+  if (r.v === 1 && typeof r.pid === "number") return normalizeV1(r, r.pid);
   return null;
 }
 

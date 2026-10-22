@@ -35,7 +35,6 @@ import { formatTimeoutMessage, spawnWithTimeout } from "./spawn-timeout";
 
 const REPO_ROOT = process.env.OMP_CHECKS_ROOT ?? join(import.meta.dir, "..");
 
-
 /** Recursive count of directories named `name` under root (find -type d -name). */
 export function countDirsNamed(root: string, name: string): number {
   if (!existsSync(root)) return 0;

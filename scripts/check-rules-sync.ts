@@ -172,7 +172,6 @@ export function schemaSummary(result: SchemaResult): string {
   return `checked ${result.checked} rules, ${result.failures.length} failures`;
 }
 
-
 /**
  * Lines the installer dry-run prints mentioning `.omp/(agent/)?rules/` — one per
  * laid rule destination (dual install: agent/rules/ + rules/). Returns undefined
