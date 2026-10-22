@@ -160,59 +160,86 @@ export function resolveGiwtRerouteContext(cwd: string): GiwtRerouteContext {
   }
 }
 
-/**
- * Classify one segment. Returns a replacement for the whole segment
- * (env prefix preserved), a nudge, a block verdict, or `{}` for
- * pass-through. A raw `git commit` reach never passes silently: clean
- * argv rewrites to `giwt git commit`, every other shape blocks.
- */
-function classifySegment(seg: string): { replacement?: string; nudge?: string; block?: string } {
-  const commitBlock = (): { block: string } => ({ block: RAW_COMMIT_BLOCK });
-  // Decoration prefixes (cd/pushd/set/noops) — leave for plain git + guard.
-  if (stripChainPrefix(seg) !== seg) return commitReach(seg) ? commitBlock() : {};
-  if (SHELL_EXPANSION.test(seg)) return commitReach(seg) ? commitBlock() : {};
-  // Odd number of unescaped quotes → incomplete syntax; never rewrite.
-  const unescaped = seg.replace(/\\./g, "");
-  const quoteCount = (unescaped.match(/["']/g) ?? []).length;
-  if (quoteCount % 2 !== 0) return commitReach(seg) ? commitBlock() : {};
+/** Verdict for one command segment (structural shape of classifySegment). */
+interface SegmentVerdict {
+  replacement?: string;
+  nudge?: string;
+  block?: string;
+}
 
+/** Block verdict when `seg` reaches `git commit` in a non-rewritable shape. */
+function reachBlock(seg: string): { block: string } | undefined {
+  return commitReach(seg) ? { block: RAW_COMMIT_BLOCK } : undefined;
+}
+
+/** Odd number of unescaped quotes → incomplete shell syntax. */
+function quoteCountOdd(seg: string): boolean {
+  const unescaped = seg.replace(/\\./g, "");
+  return (unescaped.match(/["']/g) ?? []).length % 2 !== 0;
+}
+
+/** Decoration/unsafe shapes (chain prefixes, expansion, broken quoting):
+ *  never rewritten — only a raw `git commit` reach blocks. */
+function reachBlockForDecorated(seg: string): { block: string } | undefined {
+  const dirty = stripChainPrefix(seg) !== seg || SHELL_EXPANSION.test(seg) || quoteCountOdd(seg);
+  return dirty ? reachBlock(seg) : undefined;
+}
+
+/**
+ * Strip env assignments, wrapper tokens, and the rtk head; classify the
+ * remaining head. Returns a pass/block verdict for shapes that never reach
+ * git-shape classification, or the normalized core for further checks.
+ */
+function classifySegmentHead(seg: string): {
+  core: string;
+  envPrefix: string;
+  verdict?: SegmentVerdict;
+} {
   // Leading NAME=value assignments: classify the tail, keep the prefix span.
   const stripped = withoutLeadingEnvAssignments(seg);
   const envPrefix = stripped === null ? "" : seg.slice(0, seg.length - stripped.length);
   let core = stripped ?? seg.trim();
 
-  if (WRAPPER_HEAD_RE.test(core)) return commitReach(core) ? commitBlock() : {};
+  if (WRAPPER_HEAD_RE.test(core)) return { core, envPrefix, verdict: reachBlock(core) ?? {} };
 
   // `rtk git <op>` is classified (mapped ops drop the rtk wrapper); bare
   // `rtk`/`omp`/`giwt` heads are already-rerouted shapes — untouched.
   const rtk = RTK_HEAD_RE.exec(core);
   if (rtk?.[0]) core = core.slice(rtk[0].length);
-  else if (/^(?:omp|giwt)\b/.test(core)) return {};
+  else if (/^(?:omp|giwt)\b/.test(core)) return { core, envPrefix, verdict: {} };
 
-  if (!GIT_HEAD_RE.test(core)) return commitReach(core) ? commitBlock() : {};
+  if (!GIT_HEAD_RE.test(core)) return { core, envPrefix, verdict: reachBlock(core) ?? {} };
   // `git -C …`, `git -c key=val …`, bare globals (`--bare`, `-h`, …) → pass
   // — except a commit reach: `-c user.email=… commit` is the spoof shape.
-  if (stripGitOptionPrefix(core) !== core) return commitReach(core) ? commitBlock() : {};
+  if (stripGitOptionPrefix(core) !== core)
+    return { core, envPrefix, verdict: reachBlock(core) ?? {} };
 
+  return { core, envPrefix };
+}
+
+/** Worktree sub-shapes: list/remove/prune rewrite, add nudges, rest passes. */
+function classifyWorktreeShape(core: string, envPrefix: string): SegmentVerdict {
+  const m = /^git\s+worktree\s+(list|remove|prune|add)\b(.*)$/.exec(core);
+  if (!m) return {};
+  const op = m[1] ?? "";
+  const rest = (m[2] ?? "").trim();
+  if (op === "list" && rest === "") return { replacement: `${envPrefix}giwt list` };
+  if (op === "prune" && rest === "") return { replacement: `${envPrefix}giwt cleanup` };
+  // giwt remove takes a BRANCH name, not a worktree path. A path cannot be
+  // losslessly inverted to a branch without a git call, so pass through.
+  // (git worktree remove <path> runs as plain git — the user's responsibility.)
+  if (op === "add") return { nudge: WORKTREE_ADD_NUDGE };
+  return {};
+}
+
+/** Clean `git …` shapes: never-rewrite list, commit rewrite, worktree ops. */
+function classifyGitShape(core: string, envPrefix: string): SegmentVerdict {
   if (NEVER_REWRITE_RE.test(core) || GIT_RECOVERY_RE.test(core)) return {};
 
   // P3: raw `git commit` maps to the gated passthrough (clean argv only —
   // every disguise shape already returned the block verdict above).
   const commit = COMMIT_HEAD_RE.exec(core);
   if (commit?.[1]) return { replacement: `${envPrefix}giwt git ${commit[1]}` };
-
-  const m = /^git\s+worktree\s+(list|remove|prune|add)\b(.*)$/.exec(core);
-  if (m) {
-    const op = m[1] ?? "";
-    const rest = (m[2] ?? "").trim();
-    if (op === "list" && rest === "") return { replacement: `${envPrefix}giwt list` };
-    if (op === "prune" && rest === "") return { replacement: `${envPrefix}giwt cleanup` };
-    // giwt remove takes a BRANCH name, not a worktree path. A path cannot be
-    // losslessly inverted to a branch without a git call, so pass through.
-    // (git worktree remove <path> runs as plain git — the user's responsibility.)
-    if (op === "add") return { nudge: WORKTREE_ADD_NUDGE };
-    return {};
-  }
 
   // P2: in-worktree merge/rebase — pass through. `giwt rebase <branch> [onto]`
   // rebases the NAMED branch (it cd's into that worktree), while
@@ -224,20 +251,30 @@ function classifySegment(seg: string): { replacement?: string; nudge?: string; b
   // would need a git call the classifier cannot make. Plain git stays
   // authoritative; the harness-evasion-guard still applies to evasion/chain
   // forms (config.yml ask-gates do not cover rebase/merge).
-  return {};
+  return classifyWorktreeShape(core, envPrefix);
 }
 
 /**
- * Rewrite a full bash command when matched segments map to giwt. Returns
- * undefined for pass-through (unavailable giwt, no mapped shapes, refused
- * shapes). Pure — the default hook wires this into `tool_call`.
+ * Classify one segment. Returns a replacement for the whole segment
+ * (env prefix preserved), a nudge, a block verdict, or `{}` for
+ * pass-through. A raw `git commit` reach never passes silently: clean
+ * argv rewrites to `giwt git commit`, every other shape blocks.
  */
-export function giwtRerouteForCommand(
-  command: string,
-  ctx: GiwtRerouteContext,
-): GiwtReroute | undefined {
-  if (!ctx.available) return undefined;
-  if (!command || command.startsWith("#")) return undefined;
+function classifySegment(seg: string): SegmentVerdict {
+  const decorated = reachBlockForDecorated(seg);
+  if (decorated) return decorated;
+  const head = classifySegmentHead(seg);
+  if (head.verdict) return head.verdict;
+  return classifyGitShape(head.core, head.envPrefix);
+}
+
+/**
+ * Shapes we never rewrite: shell/command expansion (re-evaluating after a
+ * rewrite would run different code) and unquoted pipes (a stage reads piped
+ * stdin). Returns the shape's final verdict — undefined pass-through, or a
+ * raw-commit-reach block — or null when `command` has no unsafe shape.
+ */
+function unsafeShapeVerdict(command: string): GiwtReroute | undefined | null {
   if (command.includes("$(") || command.includes("`")) {
     // No rewrites (the expansion would re-evaluate differently), but a raw
     // commit reach still blocks — fail closed for the prohibit policy.
@@ -254,10 +291,11 @@ export function giwtRerouteForCommand(
       ? { block: RAW_COMMIT_BLOCK }
       : undefined;
   }
+  return null;
+}
 
-  const segments = splitCommandSegments(command);
-  if (segments.length === 0) return undefined;
-
+/** Splice per-segment verdicts back at each segment's original offsets. */
+function spliceSegmentVerdicts(command: string, segments: string[]): GiwtReroute | undefined {
   let out = command;
   let nudge: string | undefined;
   let changed = false;
@@ -281,6 +319,47 @@ export function giwtRerouteForCommand(
 }
 
 /**
+ * Rewrite a full bash command when matched segments map to giwt. Returns
+ * undefined for pass-through (unavailable giwt, no mapped shapes, refused
+ * shapes). Pure — the default hook wires this into `tool_call`.
+ */
+export function giwtRerouteForCommand(
+  command: string,
+  ctx: GiwtRerouteContext,
+): GiwtReroute | undefined {
+  if (!ctx.available) return undefined;
+  if (!command || command.startsWith("#")) return undefined;
+  const unsafe = unsafeShapeVerdict(command);
+  if (unsafe !== null) return unsafe;
+
+  const segments = splitCommandSegments(command);
+  if (segments.length === 0) return undefined;
+  return spliceSegmentVerdicts(command, segments);
+}
+
+/** Bash tool-call body: resolve context, reroute, map to the result shape. */
+function rerouteBashToolCall(
+  input: Record<string, unknown>,
+):
+  | { input: { command: unknown } }
+  | { additionalContext: string }
+  | { block: true; reason: string }
+  | undefined {
+  const command = input.command;
+  if (typeof command !== "string" || command.trim() === "") return undefined;
+  const ctx = resolveGiwtRerouteContext(process.cwd());
+  if (!ctx.available) return undefined;
+  const reroute = giwtRerouteForCommand(command, ctx);
+  if (!reroute) return undefined;
+  if (reroute.block !== undefined) return { block: true, reason: reroute.block };
+  if (reroute.command !== undefined && reroute.command !== command) {
+    return { input: { ...input, command: reroute.command } };
+  }
+  if (reroute.nudge !== undefined) return { additionalContext: reroute.nudge };
+  return undefined;
+}
+
+/**
  * Tool-call hook: rewrites bash commands toward giwt. Returns the harness
  * `ToolCallEventResult` shape — `{ input }` for rewrites (preserving every
  * other bash parameter), `{ additionalContext }` for the worktree-add nudge,
@@ -291,23 +370,38 @@ export default function (pi: HookAPI): void {
   pi.on("tool_call", (event) => {
     try {
       if (event.toolName !== "bash") return undefined;
-      const command = event.input.command;
-      if (typeof command !== "string" || command.trim() === "") return undefined;
-      const ctx = resolveGiwtRerouteContext(process.cwd());
-      if (!ctx.available) return undefined;
-      const reroute = giwtRerouteForCommand(command, ctx);
-      if (!reroute) return undefined;
-      if (reroute.block !== undefined) return { block: true, reason: reroute.block };
-      if (reroute.command !== undefined && reroute.command !== command) {
-        return { input: { ...event.input, command: reroute.command } };
-      }
-      if (reroute.nudge !== undefined) return { additionalContext: reroute.nudge };
-      return undefined;
+      return rerouteBashToolCall(event.input);
     } catch {
       // Fail-open: the command runs as issued; interceptor + guard still apply.
       return undefined;
     }
   });
+}
+
+/**
+ * One leading word of `command` at `index` (whitespace already at `index` or
+ * skipped here). Env assignment → the index after its value word; plain word
+ * → the word's start (the assignment tail); unterminated value → null.
+ */
+function scanLeadingWord(
+  command: string,
+  index: number,
+): { next: number } | { tailStart: number } | null {
+  while (command[index] === " " || command[index] === "\t") index++;
+  const start = index;
+  if (!/[A-Za-z_]/.test(command[index] ?? "")) return { tailStart: start };
+  let nameEnd = index + 1;
+  while (/[A-Za-z0-9_]/.test(command[nameEnd] ?? "")) nameEnd++;
+  if (command[nameEnd] !== "=") return { tailStart: start };
+  const wordEnd = skipShellWord(command, nameEnd + 1);
+  if (wordEnd === null) return null;
+  return { next: wordEnd };
+}
+
+/** Tail after `index` with leading whitespace stripped; null when empty. */
+function tailAfter(command: string, index: number): string | null {
+  const tail = command.slice(index).trimStart();
+  return tail.length > 0 ? tail : null;
 }
 
 /**
@@ -320,23 +414,18 @@ function withoutLeadingEnvAssignments(command: string): string | null {
   let index = 0;
   let found = false;
   while (index < command.length) {
-    while (command[index] === " " || command[index] === "\t") index++;
-    const start = index;
-    if (!/[A-Za-z_]/.test(command[index] ?? "")) break;
-    let nameEnd = index + 1;
-    while (/[A-Za-z0-9_]/.test(command[nameEnd] ?? "")) nameEnd++;
-    if (command[nameEnd] !== "=") {
-      return found ? command.slice(start).trimStart() : null;
+    const step = scanLeadingWord(command, index);
+    if (step === null) return null;
+    if ("tailStart" in step) {
+      if (!found) return null;
+      return tailAfter(command, step.tailStart);
     }
-    const wordEnd = skipShellWord(command, nameEnd + 1);
-    if (wordEnd === null) return null;
     found = true;
-    index = wordEnd;
+    index = step.next;
     if (index === command.length) return null;
   }
   if (!found) return null;
-  const tail = command.slice(index).trimStart();
-  return tail.length > 0 ? tail : null;
+  return tailAfter(command, index);
 }
 
 /** End of one shell word (quote/escape aware); null when unterminated. */
