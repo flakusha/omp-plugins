@@ -107,3 +107,12 @@ If the OMP harness has a test suite for rule-engine output-scan behavior, that s
 - `plugins/oh-my-pi-integration/rules/git-config-blocklist.md` — rule definition with `scope: ["text", "thinking"]`
 - `plugins/oh-my-pi-integration/hooks/pre/harness-evasion-guard.ts:1477-1488` — `tool_call` hook registration (output scan is not here)
 - `plugins/oh-my-pi-integration/hooks/pre/__tests__/harness-evasion-guard.test.ts` — 1194-line test suite covering `tool_call` only
+
+---
+
+**REMEDIED in-repo (2026-10-22, rule-scope-sweep phase 2):**
+
+- **AC-1: RESOLVED at rule level.** `git-config-blocklist` scope narrowed to `["tool:bash", "tool:mcp__lean_ctx_ctx_shell", "tool:mcp__lean_ctx_ctx_execute"]` — the output scan no longer evaluates this rule against agent prose at all, so the sanctioned handoff ("state the exact key/value/scope…") is printable in prose/code fences. This supersedes the AC-1 option-B documented-shape workaround; the no-command-syntax output shape requirement is dropped.
+- **AC-3: RESOLVED.** The rule body now documents the tool-surface-only scope (new SCOPE paragraph) and explicitly permits quoting command syntax in reports.
+- **AC-2: stays harness-side** (as this ticket already notes — omp-plugins has no output-scan test infra). Repo-side behavioral proof: `.tmp/rule-scope-sweep-regex-check-3.mjs` — 24 allowed read/status forms unmatched, 39 blocked write/identity/credential forms matched, incl. JSON buffer forms; tool-call blocking itself remains enforced by `harness-evasion-guard`/`credential-guard` on `tool_call`, unchanged per this ticket's non-goals.
+- Condition tightened in the same edit: the write-shape alternation mirrors `harness-evasion-guard`'s `GIT_CONFIG_FLAGS`+`GIT_CONFIG_MUTATION` matcher (hooks/pre/harness-evasion-guard.ts:119-122); allowed reads, `git var GIT_AUTHOR_IDENT`, `gh auth status`, and `ssh-add -l` no longer false-fire (old condition: 21/24 false positives on the allowed battery; new: 0).
