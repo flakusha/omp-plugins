@@ -39,7 +39,8 @@ read:
   renderMarkdown: true
   toolResultPreview: true
 lsp:
-  lazy: false
+  # lazy autostart: proven more effective + memory-efficient than with-application-startup
+  lazy: true
   formatOnWrite: false
 skills:
   # Initial-context reduction: these skills live in ~/.agents/skills and are
