@@ -96,12 +96,12 @@ export const HELP_TEXT = `# install.ts — Install the oh-my-pi integration bund
 # Laydown (relative to TARGET):
 #   TARGET/.omp/agent/AGENTS.md                      omp-specific global agent rules
 #   TARGET/.omp/agent/config.yml                       agent config scaffold
-#   TARGET/.omp/agent/APPEND_SYSTEM.md                harness routing norm (appended to the system prompt,
+#   TARGET/.omp/agent/APPEND_SYSTEM.md                harness routing & intercom norm (appended to the system prompt,
 #                                                  profiles link it — keeps the default template)
 #   TARGET/.omp/agent/extensions/index.ts              integration extension
 #   TARGET/.omp/agent/extensions/commands/*.ts         slash commands (/receipt /verify /recall
-#                                                  /find-work /finalize /bookkeep /worktree /wt /ticket)
-#   TARGET/.omp/agent/extensions/guards/{gpg,ssh}-guard.ts
+#                                                  /find-work /finalize /bookkeep /worktree /wt /ticket /task)
+#   TARGET/.omp/agent/extensions/guards/{gpg,ssh,git-destructive,credential}-guard.ts
 #   TARGET/.omp/agent/extensions/util/*.ts             shared helpers (worktree base, lint
 #                                                  feedback, plan frontmatter, giwt config)
 #   TARGET/.omp/agent/extensions/receipt/*.ts          receipt carriage + giwt ledger bridge

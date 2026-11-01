@@ -310,7 +310,7 @@ repository.
 ├── AGENTS.md                      universal agent rules: receipt contract
 │                                  (installed to <target>.omp/agent/AGENTS.md;
 │                                  profiles get installer-managed symlinks to it)
-├── agent/APPEND_SYSTEM.md         harness routing norm, appended to the system prompt
+├── agent/APPEND_SYSTEM.md         harness routing & intercom norm, appended to the system prompt
 │                                  (installed to <target>.omp/agent/; profiles link it)
 ├── agent/config.yml               agent config scaffold (credential-free)
 ├── plugins/oh-my-pi-integration/  the plugin package (extensions/hooks/rules)

@@ -5,3 +5,8 @@ Route every command execution and code edit through the harness tooling — raw 
 - The `eval` tool is disabled: write a re-executable `./.tmp/` script and run it via bash (`python .tmp/x.py`, `bun .tmp/x.ts`) — never `python -c`/`node -e`/heredoc-to-interpreter (guard-blocked).
 - Never write outside the project root via redirection, tee, or heredoc; never system directories.
 - Details and enforcement: the `harness-tooling-discipline` rule and the config `bashInterceptor` patterns.
+
+Multi-agent intercom — when sibling agents/sessions share this repo, coordinate via `.tmp/intercom/` (gitignored scratch; native `write` allowed there):
+- Before starting: read `WHO-DOES-WHAT.md` (ownership + forbidden zones); claim your lane by creating `LANE-<name>.md` before touching its scope; sibling-owned trees are report-only — never rebase, land, or edit.
+- On completion: write `FIXED-<ticket>.md` with the landed commit hash + verification evidence; append wave events to `PROGRESS.md` — corrections are appended, never rewritten. Throwaway probes go under `.tmp/intercom/scripts/`.
+- The receipt ledger remains the per-job source of truth; intercom is for lane-level coordination only.
