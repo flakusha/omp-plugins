@@ -9,6 +9,7 @@ import defaultHook, {
   editBlockReason,
   GLOB_REASON,
   globBlockReason,
+  leanCtxPathRevision,
   SSH_WRITE_REASON,
   WRITE_OUTSIDE_REASON,
   WRITE_REASON,
@@ -194,6 +195,72 @@ describe("default hook wiring", () => {
     expect(handler({ toolName: "grep", input: { path: "src" } })).toBeUndefined();
     expect(handler({ toolName: "bash", input: { command: "ls" } })).toBeUndefined();
     expect(handler({ toolName: "read", input: {} })).toBeUndefined();
+  });
+});
+
+describe("leanCtxPathRevision", () => {
+  const cwd = "/work/tree";
+
+  test("resolves relative ctx_* paths against the live cwd", () => {
+    expect(leanCtxPathRevision("mcp__lean_ctx_ctx_read", { path: "src/a.ts" }, cwd)).toEqual({
+      input: { path: "/work/tree/src/a.ts" },
+    });
+    expect(
+      leanCtxPathRevision(
+        "mcp__lean_ctx_ctx_search",
+        {
+          path: "src",
+          paths: ["docs", "/absolute"],
+          file: "x.ts",
+          file_path: "y.ts",
+          cwd: ".",
+        },
+        cwd,
+      ),
+    ).toEqual({
+      input: {
+        path: "/work/tree/src",
+        paths: ["/work/tree/docs", "/absolute"],
+        file: "/work/tree/x.ts",
+        file_path: "/work/tree/y.ts",
+        cwd: "/work/tree",
+      },
+    });
+  });
+
+  test("leaves absolute paths, URIs and non-leanCtx tools untouched", () => {
+    expect(
+      leanCtxPathRevision("mcp__lean_ctx_ctx_read", { path: "/abs/a.ts" }, cwd),
+    ).toBeUndefined();
+    expect(
+      leanCtxPathRevision("mcp__lean_ctx_ctx_read", { path: "local://plan.md" }, cwd),
+    ).toBeUndefined();
+    expect(leanCtxPathRevision("read", { path: "src/a.ts" }, cwd)).toBeUndefined();
+    expect(leanCtxPathRevision("mcp__other_ctx", { path: "src/a.ts" }, cwd)).toBeUndefined();
+  });
+
+  test("rewrites nested ctx_call args and xd:// dispatch payloads", () => {
+    expect(
+      leanCtxPathRevision(
+        "mcp__lean_ctx_ctx_call",
+        { name: "ctx_patch", arguments: { ops: [{ path: "a.ts" }, { path: "/abs/b.ts" }] } },
+        cwd,
+      ),
+    ).toEqual({
+      input: {
+        name: "ctx_patch",
+        arguments: { ops: [{ path: "/work/tree/a.ts" }, { path: "/abs/b.ts" }] },
+      },
+    });
+    const content = JSON.stringify({ path: "src/a.ts", mode: "anchored" });
+    expect(
+      leanCtxPathRevision("write", { path: "xd://mcp__lean_ctx_ctx_read", content }, cwd),
+    ).toEqual({
+      input: {
+        path: "xd://mcp__lean_ctx_ctx_read",
+        content: JSON.stringify({ path: "/work/tree/src/a.ts", mode: "anchored" }),
+      },
+    });
   });
 });
 

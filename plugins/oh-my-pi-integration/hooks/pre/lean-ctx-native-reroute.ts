@@ -43,6 +43,58 @@ const INTERNAL_SCHEME_RE =
 const EXEMPT_EXT_RE =
   /\.(png|jpe?g|gif|svg|webp|bmp|ico|pdf|docx?|xlsx?|pptx?|ipynb|zip|tar(\.gz)?|tgz|jar|war|ear|apk|db3?|sqlite3?)(:[^/]*)?$/i;
 
+// Harness /worktree and /wt change the session cwd, but the lean-ctx MCP server
+// keeps the cwd it had at startup. Make every ctx_* path absolute against the
+// live cwd so reads/writes follow the worktree instead of the original root.
+const LEAN_CTX_TOOL_RE = /^mcp__lean[_-]ctx_/;
+const LEAN_CTX_DEVICE_RE = /^xd:\/\/mcp__lean[_-]ctx_/;
+const PATH_KEYS = new Set(["path", "paths", "file", "file_path", "cwd"]);
+
+function absolutizePaths(value: unknown, cwd: string): unknown {
+  if (typeof value === "string") {
+    return !value || isAbsolute(value) || URI_RE.test(value) ? value : resolve(cwd, value);
+  }
+  if (Array.isArray(value)) return value.map((item) => absolutizePaths(item, cwd));
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = { ...value };
+    for (const [key, item] of Object.entries(out)) {
+      if (PATH_KEYS.has(key) || key === "ops" || key === "arguments") {
+        out[key] = absolutizePaths(item, cwd);
+      }
+    }
+    return out;
+  }
+  return value;
+}
+
+export function leanCtxPathRevision(
+  toolName: string,
+  input: Record<string, unknown>,
+  cwd: string = process.cwd(),
+): { input: Record<string, unknown> } | undefined {
+  if (LEAN_CTX_TOOL_RE.test(toolName)) {
+    const revised = absolutizePaths(input, cwd) as Record<string, unknown>;
+    return JSON.stringify(revised) === JSON.stringify(input) ? undefined : { input: revised };
+  }
+  // Nested xd:// dispatches bypass the loop's tool-call path; their JSON payload
+  // carries the same relative paths and needs the same treatment.
+  if (
+    toolName === "write" &&
+    typeof input.path === "string" &&
+    LEAN_CTX_DEVICE_RE.test(input.path) &&
+    typeof input.content === "string"
+  ) {
+    try {
+      const revised = absolutizePaths(JSON.parse(input.content), cwd);
+      const content = JSON.stringify(revised);
+      return content === input.content ? undefined : { input: { ...input, content } };
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
 function isExempt(path: string): boolean {
   if (!path) return true;
   if (URI_RE.test(path) || INTERNAL_SCHEME_RE.test(path)) return true;
@@ -119,7 +171,11 @@ export default function (pi: HookAPI): void {
     const { toolName, input } = event;
     if (toolName === "glob") return globBlockReason(input.path ? String(input.path) : "");
     if (toolName === "edit") return editBlockReason(String(input.path ?? ""));
-    if (toolName === "write") return writeBlockReason(String(input.path ?? ""));
+    if (toolName === "write") {
+      const blocked = writeBlockReason(String(input.path ?? ""));
+      if (blocked) return blocked;
+    }
     if (toolName === "eval") return { block: true, reason: EVAL_REASON };
+    return leanCtxPathRevision(toolName, input as Record<string, unknown>);
   });
 }
