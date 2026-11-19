@@ -8,10 +8,10 @@
 // printed so the next test to write is obvious.
 //
 // Exit codes: 0 pass / 1 under minimum or malformed lcov / 2 usage.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { formatTimeoutMessage, spawnWithTimeout } from "./spawn-timeout";
+import * as spawnRuntime from "./spawn-timeout";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
 
@@ -110,20 +110,51 @@ function formatGaps(gaps: Array<[number, number]>, max = 4): string {
     .join(", ");
 }
 
-export async function main(argv: readonly string[]): Promise<number> {
+/**
+ * JSON-mode result: exactly one object on stdout. Shared with the in-process
+ * CLI tests so the JSON path needs no full-suite spawn.
+ */
+export function emitCoverageJson(summary: CoverageSummary, min: number): boolean {
+  const worst = summary.files
+    .filter((f) => 100 * (f.linesHit / f.linesTotal) < TARGET_LINE_COVERAGE)
+    .map((f) => ({
+      path: f.path,
+      pct: 100 * (f.linesHit / f.linesTotal),
+      linesHit: f.linesHit,
+      linesTotal: f.linesTotal,
+      gaps: f.gaps,
+    }));
+  const ok = summary.files.length > 0 && summary.globalPct >= min;
+  console.log(
+    JSON.stringify({ ok, min, globalPct: summary.globalPct, files: summary.files.length, worst }),
+  );
+  return ok;
+}
+
+export async function main(argv: readonly string[] = []): Promise<number> {
+  const json = argv.includes("--json");
   let min = MIN_LINE_COVERAGE;
   for (const arg of argv) {
+    if (arg === "--json") continue;
     const m = /^--min=(\d+(?:\.\d+)?)$/.exec(arg);
-    if (m) min = Number(m[1]);
-    else {
-      process.stderr.write(`usage: check-coverage [--min=<pct>]\n`);
+    if (m) {
+      min = Number(m[1]);
+    } else {
+      const usage = "usage: check-coverage [--min=<pct>]";
+      if (json) console.log(JSON.stringify({ ok: false, min, error: `${usage} [--json]` }));
+      else process.stderr.write(`${usage}\n`);
       return 2;
     }
   }
+  const fail = (message: string): number => {
+    if (json) console.log(JSON.stringify({ ok: false, min, error: message }));
+    else process.stderr.write(`${message}\n`);
+    return 1;
+  };
 
-  const dir = mkdtempSync(join(tmpdir(), "coverage-check-"));
+  const dir = fs.mkdtempSync(join(tmpdir(), "coverage-check-"));
   try {
-    const run = await spawnWithTimeout(
+    const run = await spawnRuntime.spawnWithTimeout(
       [process.execPath, "test", "--coverage", "--coverage-reporter=lcov", `--coverage-dir=${dir}`],
       {
         cwd: REPO_ROOT,
@@ -135,15 +166,13 @@ export async function main(argv: readonly string[]): Promise<number> {
         env: { ...process.env, OMP_COVERAGE_CHILD: "1" },
       },
     );
-    if (!run.ok) {
-      process.stderr.write(`ERROR: ${formatTimeoutMessage(run.gate, run.timeoutMs)}\n`);
-      return 1;
-    }
+    if (!run.ok)
+      return fail(`ERROR: ${spawnRuntime.formatTimeoutMessage(run.gate, run.timeoutMs)}`);
     const { code, stdout: out, stderr: err } = run;
     if (code !== 0) {
-      process.stderr.write(
-        `ERROR: test suite failed (exit ${code}); coverage gate not evaluated\n`,
-      );
+      const message = `ERROR: test suite failed (exit ${code}); coverage gate not evaluated`;
+      if (json) return fail(message);
+      process.stderr.write(`${message}\n`);
       process.stderr.write(`${out}${err}`);
       return 1;
     }
@@ -151,17 +180,15 @@ export async function main(argv: readonly string[]): Promise<number> {
     const lcovPath = join(dir, "lcov.info");
     let text: string;
     try {
-      text = readFileSync(lcovPath, "utf8");
+      text = fs.readFileSync(lcovPath, "utf8");
     } catch {
-      process.stderr.write(`ERROR: no lcov.info produced at ${lcovPath}\n`);
-      return 1;
+      return fail(`ERROR: no lcov.info produced at ${lcovPath}`);
     }
 
     const summary = summarizeLcov(text);
-    if (summary.files.length === 0) {
-      process.stderr.write(`ERROR: lcov.info contained no coverage records\n`);
-      return 1;
-    }
+    if (summary.files.length === 0) return fail("ERROR: lcov.info contained no coverage records");
+
+    if (json) return emitCoverageJson(summary, min) ? 0 : 1;
 
     console.log(
       `==> coverage check (global lines: ${fmtPct(summary.globalPct)}%, minimum: ${min}%)`,
@@ -192,7 +219,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     }
     return 0;
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 }
 

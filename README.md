@@ -8,7 +8,7 @@ project skill — all loadable into any omp profile.
 
 | Piece | Path | Loaded by omp via |
 |---|---|---|
-| Integration extension — engram memory auto-save + turn-start retrieval, receipt carriage, GPG/SSH/credential hard-stop guards, global `/receipt` `/verify` `/recall` `/find-work` `/finalize` `/bookkeep` `/worktree` `/wt` `/ticket` commands | `plugins/oh-my-pi-integration/extensions/index.ts` (+ `guards/`, `receipt/`, `commands/`) | `package.json` → `omp.extensions` |
+| Integration extension — engram memory auto-save + turn-start retrieval, receipt carriage, GPG/SSH/credential hard-stop guards, global `/receipt` `/verify` `/recall` `/find-work` `/finalize` `/bookkeep` `/giwt-worktree` `/giwt-wt` `/ticket` commands | `plugins/oh-my-pi-integration/extensions/index.ts` (+ `guards/`, `receipt/`, `commands/`) | `package.json` → `omp.extensions` |
 | Universal project rules — harness behavior, tool-routing discipline, strict review standards, docs-and-planning audit, parallel-safe tests, config merge precedence, safe-command guards | `plugins/oh-my-pi-integration/rules/` | `~/.omp/agent/rules/` **and** `~/.omp/rules/` (both; root-level is picked up directly by omp) |
 | omp-specific universal agent rules (receipt contract) — one canonical document; each profile's `AGENTS.md` is an installer-managed symlink | `AGENTS.md` | `agent/AGENTS.md` + per-profile symlinks |
 | Agent config scaffold (no credentials) | `agent/config.yml` | `agent/config.yml` |
@@ -272,7 +272,7 @@ files are staged (the gate is fast enough that the full run IS the fast path).
 [giwt](../giwt) manages the repo lifecycle: `giwt.toml` sets the finalize gates
 (check `bun run verify`, test `bun run test`, no `--diff-base` append) and the
 fork-base branch; worktrees created via giwt inherit `.githooks/` automatically.
-`/wt` and `/finalize` detect `giwt` on PATH and prefer it over the legacy
+`/giwt-wt` and `/finalize` detect `giwt` on PATH and prefer it over the legacy
 scripts/worktree CLI; the giwt finalize prompt names failing gates from the
 run record's `meta.json` (`outcome.failedGates`) instead of re-running blind.
 `/bookkeep` gained a bare `audit` scratchpad cross-reference report and a

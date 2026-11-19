@@ -44,6 +44,7 @@ import {
   identityOverrideReason,
   interpreterInlineReason,
   mcpIdentityReason,
+  NESTED_WRAPPER_REASON,
   REDUNDANT_CWD_REASON,
   redundantCwdReason,
   splitCommandSegments,
@@ -575,6 +576,40 @@ describe("evasionReason", () => {
     expect(evasionReason('xd -c "git push origin main"')).toContain(GIT_MUTATING_REASON);
     expect(evasionReason('lean-ctx -c "git push origin main"')).toContain(GIT_MUTATING_REASON);
     expect(evasionReason('rtk -c "git stash pop"')).toContain(GIT_MUTATING_REASON); // bare stash is read-only
+  });
+
+  test('blocks a nested passthrough wrapper (`lean-ctx -c "lean-ctx -c …"`)', () => {
+    // Two stacked wrappers are redundant and re-hide the command from the
+    // line-anchored bashInterceptor — flags/env belong on the ONE wrapper.
+    expect(evasionReason(String.raw`lean-ctx -c "lean-ctx -c \"git status\""`)).toContain(
+      NESTED_WRAPPER_REASON,
+    );
+    expect(evasionReason(String.raw`rtk -c "bash -c \"git status\""`)).toContain(
+      NESTED_WRAPPER_REASON,
+    );
+  });
+
+  test('blocks an env-prefixed nested wrapper (`lean-ctx -c "FOO=bar lean-ctx -c …"`)', () => {
+    // The env assignment before the inner wrapper must not hide the nested
+    // `<wrapper> -c …` shape from the SHELL_STRING_FLAG rescan.
+    expect(evasionReason(String.raw`lean-ctx -c "FOO=bar lean-ctx -c \"git status\""`)).toContain(
+      NESTED_WRAPPER_REASON,
+    );
+  });
+
+  test("allows a single wrapper whose inner invokes a tool without -c (`rtk git status`)", () => {
+    // `rtk` is a passthrough binary but there is no `-c`/`-e` flag after it,
+    // so this is one wrapper running a command — not a nested wrapper.
+    expect(evasionReason('lean-ctx -c "rtk git status"')).toBeUndefined();
+  });
+
+  test("allows a single wrapper with a plain command", () => {
+    expect(evasionReason('lean-ctx -c "echo hello"')).toBeUndefined();
+  });
+
+  test("still blocks previously-blocked inner payloads through one wrapper", () => {
+    expect(evasionReason('rtk -c "tail -60 foo.log"')).toContain(EVASION_REASON);
+    expect(evasionReason('xd -c "git push origin main"')).toContain(GIT_MUTATING_REASON);
   });
 
   test("blocks --command and -e flag variants", () => {

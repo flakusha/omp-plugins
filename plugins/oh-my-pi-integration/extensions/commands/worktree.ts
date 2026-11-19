@@ -1,7 +1,7 @@
 /**
- * `/worktree` — create an in-repo worktree and start working in it.
+ * `/giwt-worktree` — create an in-repo worktree and start working in it.
  *
- * `/worktree <name> <task...>` creates `<container>/<name>/` (new branch
+ * `/giwt-worktree <name> <task...>` creates `<container>/<name>/` (new branch
  * `<name>`, based on HEAD) via `git worktree add -b` and starts an agent
  * turn scoped to that checkout. The container reuses the repo's existing
  * convention (`tree/` or `.worktrees/`), defaulting to `tree/`.
@@ -108,7 +108,7 @@ async function createWorktree(pi: ExtensionAPI, target: WorktreeTarget): Promise
 }
 
 /**
- * Tab completion for `/worktree …`: the first token only — existing worktree
+ * Tab completion for `/giwt-worktree …`: the first token only — existing worktree
  * names. The task text is free-form and not enumerable.
  */
 export function worktreeCompletions(argPrefix: string, cwd: string | undefined): string[] {
@@ -119,10 +119,11 @@ export function worktreeCompletions(argPrefix: string, cwd: string | undefined):
   return existingWorktreeNames(cwd).filter((n) => n.toLowerCase().startsWith(partial));
 }
 
-/** Register `/worktree` on the plugin factory's `pi`. */
+/** Register `/giwt-worktree` on the plugin factory's `pi`. */
 export function registerWorktree(pi: ExtensionAPI): void {
-  pi.registerCommand("worktree", {
-    description: "Create `tree/<name>/` and work on a task there: `/worktree <name> <task...>`",
+  pi.registerCommand("giwt-worktree", {
+    description:
+      "Create `tree/<name>/` and work on a task there: `/giwt-worktree <name> <task...>`",
     // NOTE: process.cwd() because getArgumentCompletions gets no ctx — assumes TUI cwd == process cwd (see completions.ts).
     getArgumentCompletions: (argumentPrefix: string) =>
       argumentItems(argumentPrefix, worktreeCompletions(argumentPrefix, process.cwd())),
@@ -131,18 +132,18 @@ export function registerWorktree(pi: ExtensionAPI): void {
       const name = argv[0];
       const task = argv.slice(1).join(" ");
       if (!name) {
-        // Bare `/worktree` answers read-only: list existing checkouts.
+        // Bare `/giwt-worktree` answers read-only: list existing checkouts.
         const names = existingWorktreeNames(ctx.cwd);
         ctx.ui.notify(
           names.length
-            ? `existing worktrees:\n${names.map((n) => `  ${n}`).join("\n")}\nusage: /worktree <name> <task...>`
-            : "usage: /worktree <name> <task...>",
+            ? `existing worktrees:\n${names.map((n) => `  ${n}`).join("\n")}\nusage: /giwt-worktree <name> <task...>`
+            : "usage: /giwt-worktree <name> <task...>",
           "info",
         );
         return;
       }
       if (!task) {
-        ctx.ui.notify("usage: /worktree <name> <task...>", "error");
+        ctx.ui.notify("usage: /giwt-worktree <name> <task...>", "error");
         return;
       }
       if (!validateWorktreeName(name)) {

@@ -120,7 +120,7 @@ function worktreeLines(flags: ParsedTask): string[] {
       : taskSlug(flags.directive) || "task-worktree";
   const base = flags.base !== undefined ? ` ${flags.base}` : "";
   const lines = [
-    `- Worktree: open a new worktree first (e.g. \`giwt new ${name}${base}\` or /wt).`,
+    `- Worktree: open a new worktree first (e.g. \`giwt new ${name}${base}\` or /giwt-wt).`,
   ];
   if (flags.tickets.length > 0) {
     lines.push(`  Attach tickets: ${flags.tickets.join(", ")} (giwt new --tickets).`);

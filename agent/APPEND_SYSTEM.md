@@ -5,6 +5,7 @@ Route every command execution and code edit through the harness tooling — raw 
 - The `eval` tool is disabled: write a re-executable `./.tmp/` script and run it via bash (`python .tmp/x.py`, `bun .tmp/x.ts`) — never `python -c`/`node -e`/heredoc-to-interpreter (guard-blocked).
 - Never write outside the project root via redirection, tee, or heredoc; never system directories.
 - Details and enforcement: the `harness-tooling-discipline` rule and the config `bashInterceptor` patterns.
+- Routing tiers: prefer lean-ctx MCP for file work (`mcp__lean_ctx_ctx_read` with `mode="anchored"`, `mcp__lean_ctx_ctx_patch`, `mcp__lean_ctx_ctx_shell`); use a single `lean-ctx -c "bun run verify"` when the harness tool is needed; use `lean-ctx -c "rtk git status"` for the token-saving wrapper; use bare `rtk git status` where direct execution is allowed. One wrapper only — nested `lean-ctx -c "lean-ctx -c …"` and embedded env flags are blocked.
 
 Multi-agent intercom — when sibling agents/sessions share this repo, coordinate via `.tmp/intercom/` (gitignored scratch; native `write` allowed there):
 - Before starting: read `WHO-DOES-WHAT.md` (ownership + forbidden zones); claim your lane by creating `LANE-<name>.md` before touching its scope; sibling-owned trees are report-only — never rebase, land, or edit.

@@ -1,7 +1,7 @@
 ---
 name: premature-task-complete
 description: "Never declare task complete before all mandatory steps are verified done"
-condition: ["^(?=[\\s\\S]*^Done[.:!])(?=[\\s\\S]*^Complete[.:!])(?=[\\s\\S]*^All \\w+ saved)(?=[\\s\\S]*\\bmerged?\\b[\\s\\S]{0,40}?\\binto\\b[\\s\\S]{0,40}?\\b\\w+\\b)"]
+condition: ["^Done[.:!]", "^Complete[.:!]", "^All \\w+ saved", "\\bmerged?\\b[\\s\\S]{0,40}?\\binto\\b"]
 scope: "text"
 ---
 

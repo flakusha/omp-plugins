@@ -15,7 +15,7 @@ the shared catalog refreshes in the background.
 - Config assembly: `agent/config.yml` (base) + `profiles/<name>/agent/config.fragment.yml`
   deep-merged by the installer (see PROFILE-LOADER-RESOLUTION.md).
 
-## Provider roster (verified 2026-10-22, omp 18.12.6)
+## Provider roster (verified 2026-10-22 against omp 18.12.6 — historical; pins now 19.0.0, roster not re-verified)
 
 | profile | provider | notes |
 |---|---|---|
@@ -32,8 +32,9 @@ the shared catalog refreshes in the background.
 - **Role assignment** (profile fragment `modelRoles:`): `default`, `smol`,
   `tiny`, `slow`, `advisor`, `task` — selector form `provider/model:effort`.
 - **Full role table** (`pi-coding-agent/src/config/model-roles.ts:56-90`,
-  verified 2026-10-22, omp 18.12.6): chat-section roles `default`, `smol`, `slow`, `vision`,
-  `plan`, `commit`, `tiny`, `memory`, `task`, `advisor`; kind-section roles
+  role list re-verified 2026-11-19 against 19.0.0 (provider roster above remains historical):
+  chat-section roles `default`, `smol`, `slow`, `vision`, `plan`,
+  `commit`, `tiny`, `memory`, `task`, `advisor`, `widget`; kind-section roles
   `image`, `web`, `speech`, `dictation`, `judge`. The record is open — custom
   keys (e.g. `fast_worker: "@task"`) resolve as aliases.
   Pinned here: glm — `plan` glm-5.3:high, `commit` glm-5.3-flash:off,

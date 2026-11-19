@@ -35,6 +35,7 @@ import {
   registerDestructiveGitNotice,
   registerGpgGuard,
   registerSshGuard,
+  registerTmpWriteGuard,
 } from "./plugin/guards";
 import { registerLoadSpread } from "./plugin/load-spread";
 import { registerMemoryBuffer } from "./plugin/memory-buffer";
@@ -54,6 +55,7 @@ export default function integrationPlugin(pi: ExtensionAPI): void {
   registerSshGuard(pi);
   registerCredentialGuard(pi);
   registerDestructiveGitNotice(pi);
+  registerTmpWriteGuard(pi);
   registerPostEditLint(pi);
   registerMemoryBuffer(pi);
   registerTurnStartRetrieval(pi);

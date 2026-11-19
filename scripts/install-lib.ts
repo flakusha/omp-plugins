@@ -100,7 +100,7 @@ export const HELP_TEXT = `# install.ts — Install the oh-my-pi integration bund
 #                                                  profiles link it — keeps the default template)
 #   TARGET/.omp/agent/extensions/index.ts              integration extension
 #   TARGET/.omp/agent/extensions/commands/*.ts         slash commands (/receipt /verify /recall
-#                                                  /find-work /finalize /bookkeep /worktree /wt /ticket /task)
+#                                                  /find-work /finalize /bookkeep /giwt-worktree /giwt-wt /ticket /task)
 #   TARGET/.omp/agent/extensions/guards/{gpg,ssh,git-destructive,credential}-guard.ts
 #   TARGET/.omp/agent/extensions/util/*.ts             shared helpers (worktree base, lint
 #                                                  feedback, plan frontmatter, giwt config)

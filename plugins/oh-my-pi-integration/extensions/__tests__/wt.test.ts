@@ -100,7 +100,7 @@ describe("buildWtStatus", () => {
   test("mentions fallback when wt missing and init when toml missing", () => {
     const text = buildWtStatus(envWith({ wtOnPath: false, wtToml: false }));
     expect(text).toContain("not on PATH");
-    expect(text).toContain("/wt init");
+    expect(text).toContain("/giwt-wt init");
     expect(text).toContain("usage:");
     expect(text).toContain("giwt on PATH");
   });
@@ -181,7 +181,7 @@ describe("wt handler", () => {
   test("bare and status notify without a turn", async () => {
     const pi = new FakePi();
     registerWt(pi as unknown as ExtensionAPI);
-    const handler = pi.commands.get("wt")?.handler;
+    const handler = pi.commands.get("giwt-wt")?.handler;
     if (!handler) throw new Error("wt command not registered");
     const notified: Array<[string, string | undefined]> = [];
     const root = tempDir("wt-handler-");
@@ -194,7 +194,7 @@ describe("wt handler", () => {
   test("lifecycle subcommand starts a turn", async () => {
     const pi = new FakePi();
     registerWt(pi as unknown as ExtensionAPI);
-    const handler = pi.commands.get("wt")?.handler;
+    const handler = pi.commands.get("giwt-wt")?.handler;
     const root = tempDir("wt-handler-");
     await handler("list --full", makeCtx(root));
     expect(pi.sentUserMessages.length).toBe(1);

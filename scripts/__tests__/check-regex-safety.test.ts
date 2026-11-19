@@ -130,4 +130,37 @@ describe("check-regex-safety CLI", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  // Resource contract: owns a unique mkdtemp root; removed in finally.
+  test("reports a missing rules directory as a JSON error payload", async () => {
+    const root = mkdtempSync(join(tmpdir(), "regex-safety-missing-"));
+    try {
+      const r = await runCli("check-regex-safety.ts", ["--json"], { root });
+      expect(r.code).toBe(1);
+      expect(r.stderr).toBe("");
+      const payload = JSON.parse(r.stdout);
+      expect(payload.ok).toBe(false);
+      expect(payload.checked).toBe(0);
+      expect(payload.errors).toEqual([]);
+      expect(payload.warnings).toBe(0);
+      expect(payload.error).toContain("ERROR: regex safety check failed:");
+      expect(payload.error).toContain("ENOENT");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  // Resource contract: owns a unique mkdtemp root; removed in finally.
+  test("reports a missing rules directory on stderr in text mode", async () => {
+    const root = mkdtempSync(join(tmpdir(), "regex-safety-missing-"));
+    try {
+      const r = await runCli("check-regex-safety.ts", [], { root });
+      expect(r.code).toBe(1);
+      expect(r.stdout).toBe("");
+      expect(r.stderr).toContain("ERROR: regex safety check failed:");
+      expect(r.stderr).toContain("ENOENT");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

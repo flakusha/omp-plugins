@@ -1,6 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import {
+  type CoverageSummary,
   collapseGaps,
+  emitCoverageJson,
   MIN_LINE_COVERAGE,
   summarizeLcov,
   TARGET_LINE_COVERAGE,
@@ -77,5 +79,66 @@ describe("ratchet constants", () => {
 
   test("target is full coverage", () => {
     expect(TARGET_LINE_COVERAGE).toBe(100);
+  });
+});
+
+describe("emitCoverageJson", () => {
+  // Resource contract: owns the console.log spy for this test; restored in finally.
+  test("reports only sub-target files with their full coverage mapping", () => {
+    const summary: CoverageSummary = {
+      globalPct: 60,
+      files: [
+        {
+          path: "src/full.ts",
+          linesHit: 10,
+          linesTotal: 10,
+          funcsHit: 1,
+          funcsTotal: 1,
+          gaps: [],
+        },
+        {
+          path: "src/gap.ts",
+          linesHit: 2,
+          linesTotal: 5,
+          funcsHit: 1,
+          funcsTotal: 2,
+          gaps: [
+            [1, 2],
+            [4, 4],
+          ],
+        },
+      ],
+    };
+    const logs: string[] = [];
+    const spy = spyOn(console, "log").mockImplementation((...args: unknown[]) => {
+      logs.push(args.map(String).join(" "));
+    });
+    let ok: boolean;
+    try {
+      ok = emitCoverageJson(summary, 50);
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(logs).toHaveLength(1);
+    expect(ok).toBe(true);
+    expect(JSON.parse(logs[0] ?? "")).toEqual({
+      ok: true,
+      min: 50,
+      globalPct: 60,
+      files: 2,
+      worst: [
+        {
+          path: "src/gap.ts",
+          pct: 40,
+          linesHit: 2,
+          linesTotal: 5,
+          gaps: [
+            [1, 2],
+            [4, 4],
+          ],
+        },
+      ],
+    });
   });
 });

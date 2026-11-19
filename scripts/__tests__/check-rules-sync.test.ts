@@ -3,7 +3,9 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  checkRulesSchema,
   checkSchemaEntries,
+  compareInstalledRules,
   extractFrontmatter,
   parseFrontmatterFields,
   schemaSummary,
@@ -213,6 +215,90 @@ describe("checkSchemaEntries / schemaSummary", () => {
   });
 });
 
+describe("compareInstalledRules", () => {
+  /** Fixture: a shipped dir plus both laydown destinations, initially empty. */
+  const fixture = (): {
+    root: string;
+    shipped: string;
+    agentDest: string;
+    rootDest: string;
+    dests: ReadonlyArray<readonly [string, string]>;
+  } => {
+    const root = mkdtempSync(join(tmpdir(), "rules-content-test-"));
+    const shipped = join(root, "shipped");
+    const agentDest = join(root, "agent", "rules");
+    const rootDest = join(root, "rules");
+    mkdirSync(shipped, { recursive: true });
+    mkdirSync(agentDest, { recursive: true });
+    mkdirSync(rootDest, { recursive: true });
+    return {
+      root,
+      shipped,
+      agentDest,
+      rootDest,
+      dests: [
+        ["agent/rules", agentDest],
+        ["rules", rootDest],
+      ],
+    };
+  };
+
+  test("matching copies at both destinations pass", () => {
+    const { root, shipped, agentDest, rootDest, dests } = fixture();
+    try {
+      writeFileSync(join(shipped, "a.md"), "alpha");
+      writeFileSync(join(agentDest, "a.md"), "alpha");
+      writeFileSync(join(rootDest, "a.md"), "alpha");
+      expect(compareInstalledRules(shipped, dests)).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("stale installed content fails, naming the file and destination", () => {
+    const { root, shipped, agentDest, rootDest, dests } = fixture();
+    try {
+      writeFileSync(join(shipped, "a.md"), "alpha");
+      writeFileSync(join(agentDest, "a.md"), "alpha");
+      writeFileSync(join(rootDest, "a.md"), "STALE");
+      expect(compareInstalledRules(shipped, dests)).toEqual([
+        "ERROR: installed rule content stale: rules/a.md",
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("a missing destination directory fails", () => {
+    const { root, shipped, agentDest, rootDest, dests } = fixture();
+    try {
+      writeFileSync(join(shipped, "a.md"), "alpha");
+      writeFileSync(join(agentDest, "a.md"), "alpha");
+      rmSync(rootDest, { recursive: true, force: true });
+      expect(compareInstalledRules(shipped, dests)).toEqual([
+        "ERROR: installed rule missing: rules/a.md",
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("an extra stale file in a destination fails", () => {
+    const { root, shipped, agentDest, rootDest, dests } = fixture();
+    try {
+      writeFileSync(join(shipped, "a.md"), "alpha");
+      writeFileSync(join(agentDest, "a.md"), "alpha");
+      writeFileSync(join(rootDest, "a.md"), "alpha");
+      writeFileSync(join(agentDest, "removed-rule.md"), "stale");
+      expect(compareInstalledRules(shipped, dests)).toEqual([
+        "ERROR: extra installed rule: agent/rules/removed-rule.md",
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("check-rules-sync CLI", () => {
   test("schema-only passes on the real repo", async () => {
     const r = await runCli("check-rules-sync.ts", ["--schema-only"]);
@@ -288,4 +374,179 @@ describe("check-rules-sync CLI", () => {
     },
     120_000,
   );
+});
+
+describe("check-rules-sync --json / installer paths", () => {
+  // Resource contract: each test owns a unique mkdtemp root and any fake installer written into it;
+  // every root is removed in finally, so tests are order-independent and parallel-safe.
+  const makeRulesRoot = (prefix: string, rules: Record<string, string>): string => {
+    const root = mkdtempSync(join(tmpdir(), prefix));
+    const dir = join(root, "plugins", "oh-my-pi-integration", "rules");
+    mkdirSync(dir, { recursive: true });
+    for (const [name, text] of Object.entries(rules)) writeFileSync(join(dir, name), text);
+    return root;
+  };
+
+  const installInstaller = (root: string, body: string): void => {
+    const dir = join(root, "scripts");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "install.ts"), body);
+  };
+
+  /** Stands in for scripts/install.ts: dry-run prints one line per laid rule, real install copies them. */
+  const fakeInstaller = (laidDirs: readonly string[], content: "copy" | "stale"): string => `
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const argv = process.argv.slice(2);
+const target = argv[argv.indexOf("--target") + 1] ?? "";
+const rulesSrc = join(process.env.OMP_CHECKS_ROOT ?? "", "plugins", "oh-my-pi-integration", "rules");
+const laidDirs = ${JSON.stringify(laidDirs)};
+if (argv.includes("--dry-run")) {
+  for (const d of laidDirs) {
+    for (const f of readdirSync(rulesSrc)) console.log("lay " + join(target, ".omp", d, f));
+  }
+  process.exit(0);
+}
+for (const d of ["agent/rules", "rules"]) {
+  const dst = join(target, ".omp", d);
+  mkdirSync(dst, { recursive: true });
+  for (const f of readdirSync(rulesSrc)) {
+    writeFileSync(join(dst, f), "${content}" === "stale" ? "STALE" : readFileSync(join(rulesSrc, f)));
+  }
+}
+process.exit(0);
+`;
+
+  test("checkRulesSchema reads and validates a rules directory", () => {
+    const root = makeRulesRoot("rules-schema-dir-", {
+      "a.md": ruleText("a"),
+      "b.md": ruleText("b", { name: "oops" }),
+    });
+    try {
+      const dir = join(root, "plugins", "oh-my-pi-integration", "rules");
+      expect(checkRulesSchema(dir)).toEqual({
+        checked: 2,
+        failures: ["FAIL b.md: frontmatter name 'oops' != filename stem 'b'"],
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("--schema-only --json aggregates rule failures without stderr noise", async () => {
+    const root = makeRulesRoot("rules-json-fail-", {
+      "good.md": ruleText("good"),
+      "bad.md": ruleText("bad", { name: "mismatch", condition: "(unclosed" }),
+    });
+    try {
+      const r = await runCli("check-rules-sync.ts", ["--schema-only", "--json"], { root });
+      expect(r.code).toBe(1);
+      expect(r.stderr).toBe("");
+      const out = JSON.parse(r.stdout);
+      expect(out.ok).toBe(false);
+      expect(out.checked).toBe(2);
+      expect(out.error).toBe("ERROR: rules schema broken");
+      expect(out.failures).toHaveLength(2);
+      expect(out.failures[0]).toContain("frontmatter name 'mismatch' != filename stem 'bad'");
+      expect(out.failures[1]).toContain("condition does not compile as regex");
+      expect(r.stdout).not.toContain("checked 2 rules");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("a missing rules dir fails the schema check in text and JSON modes", async () => {
+    const root = mkdtempSync(join(tmpdir(), "rules-schema-catch-"));
+    try {
+      const text = await runCli("check-rules-sync.ts", ["--schema-only"], { root });
+      expect(text.code).toBe(1);
+      expect(text.stderr).toContain("ERROR: rules schema broken");
+
+      const json = await runCli("check-rules-sync.ts", ["--schema-only", "--json"], { root });
+      expect(json.code).toBe(1);
+      expect(json.stderr).toBe("");
+      expect(JSON.parse(json.stdout)).toEqual({
+        ok: false,
+        checked: 0,
+        failures: [],
+        error: "ERROR: rules schema broken",
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("a laydown count mismatch reports details in JSON and stderr", async () => {
+    const root = makeRulesRoot("rules-laid-", { "good.md": ruleText("good") });
+    try {
+      // Only one destination laid: expected is shipped x2.
+      installInstaller(root, fakeInstaller(["rules"], "copy"));
+      const json = await runCli("check-rules-sync.ts", ["--json"], { root });
+      expect(json.code).toBe(1);
+      expect(json.stderr).toBe("");
+      const out = JSON.parse(json.stdout);
+      expect(out.ok).toBe(false);
+      expect(out.error).toContain("laid (1) != expected (2)");
+      expect(out.laid).toBe(1);
+      expect(out.expected).toBe(2);
+
+      const text = await runCli("check-rules-sync.ts", [], { root });
+      expect(text.code).toBe(1);
+      expect(text.stderr).toContain("laid (1) != expected (2)");
+      expect(text.stdout).toContain("shipped: 1   laid: 1 (expected: 2)");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("stale installed contents fail with JSON details and stderr lines", async () => {
+    const root = makeRulesRoot("rules-stale-", { "good.md": ruleText("good") });
+    try {
+      installInstaller(root, fakeInstaller(["agent/rules", "rules"], "stale"));
+      const json = await runCli("check-rules-sync.ts", ["--json"], { root });
+      expect(json.code).toBe(1);
+      expect(json.stderr).toBe("");
+      const out = JSON.parse(json.stdout);
+      expect(out.ok).toBe(false);
+      expect(out.error).toBe("ERROR: installed rule contents out of sync");
+      expect(out.laid).toBe(2);
+      expect(out.expected).toBe(2);
+      expect(out.contentFailures).toEqual([
+        "ERROR: installed rule content stale: agent/rules/good.md",
+        "ERROR: installed rule content stale: rules/good.md",
+      ]);
+
+      const text = await runCli("check-rules-sync.ts", [], { root });
+      expect(text.code).toBe(1);
+      expect(text.stderr).toContain("ERROR: installed rule content stale: agent/rules/good.md");
+      expect(text.stderr).toContain("ERROR: installed rule content stale: rules/good.md");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("a clean fake install passes in both modes and emits a JSON success report", async () => {
+    const root = makeRulesRoot("rules-ok-", { "good.md": ruleText("good") });
+    try {
+      installInstaller(root, fakeInstaller(["agent/rules", "rules"], "copy"));
+      const json = await runCli("check-rules-sync.ts", ["--json"], { root });
+      expect(json.code).toBe(0);
+      expect(json.stderr).toBe("");
+      expect(JSON.parse(json.stdout)).toEqual({
+        ok: true,
+        checked: 1,
+        failures: [],
+        laid: 2,
+        expected: 2,
+        contentFailures: [],
+      });
+
+      const text = await runCli("check-rules-sync.ts", [], { root });
+      expect(text.code).toBe(0);
+      expect(text.stdout).toContain("==> rules bundle OK");
+      expect(text.stderr).toBe("");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

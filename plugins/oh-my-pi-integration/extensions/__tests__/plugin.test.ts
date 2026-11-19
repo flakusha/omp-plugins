@@ -12,6 +12,7 @@ import { GIT_DESTRUCTIVE_NOTICE } from "../guards/git-destructive-guard";
 import { GPG_BLOCK_REASON } from "../guards/gpg-guard";
 import { SSH_BLOCK_REASON } from "../guards/ssh-guard";
 import integrationPlugin from "../index";
+import { TMP_WRITE_BLOCK_REASON } from "../plugin/guards";
 
 type Handler = (event: never, ctx: never) => unknown;
 
@@ -141,6 +142,10 @@ function bashCallEvent(command: string): unknown {
   return { type: "tool_call", toolCallId: "t1", toolName: "bash", input: { command } };
 }
 
+function writeCallEvent(path: string): unknown {
+  return { type: "tool_call", toolCallId: "t4", toolName: "write", input: { path, content: "x" } };
+}
+
 function bashResultEvent(
   command: string,
   opts: { isError?: boolean; text?: string } = {},
@@ -195,7 +200,7 @@ describe("integrationPlugin — registration", () => {
   test("registers every handler and the plugin label", () => {
     const pi = new FakePi();
     integrationPlugin(pi as unknown as ExtensionAPI);
-    expect(pi.handlers.get("tool_call")).toHaveLength(4);
+    expect(pi.handlers.get("tool_call")).toHaveLength(5);
     expect(pi.handlers.get("tool_result")).toHaveLength(5);
     for (const event of [
       "turn_start",
@@ -211,13 +216,13 @@ describe("integrationPlugin — registration", () => {
       "bookkeep",
       "finalize",
       "find-work",
+      "giwt-worktree",
+      "giwt-wt",
       "recall",
       "receipt",
       "task",
       "ticket",
       "verify",
-      "worktree",
-      "wt",
     ]);
   });
 
@@ -289,6 +294,82 @@ describe("integrationPlugin — tool_call wiring", () => {
       makeCtx("/repo"),
     );
     expect(results.every((r) => r === undefined)).toBe(true);
+  });
+
+  test("blocks overwriting an existing .tmp file", async () => {
+    const root = tempDir("omp-tmp-guard-");
+    mkdirSync(join(root, ".tmp"));
+    const file = join(root, ".tmp", "existing.txt");
+    writeFileSync(file, "old");
+    const pi = new FakePi();
+    integrationPlugin(pi as unknown as ExtensionAPI);
+    const results = await pi.emit("tool_call", writeCallEvent(file), makeCtx(root));
+    const blocked = results.filter(isBlockFlag);
+    expect(blocked).toHaveLength(1);
+    expect(reasonText(blocked[0])).toBe(TMP_WRITE_BLOCK_REASON);
+    expect(reasonText(blocked[0])).toContain("edit");
+    expect(reasonText(blocked[0])).toContain("unique filename");
+  });
+
+  test("allows writing a new .tmp path", async () => {
+    const root = tempDir("omp-tmp-guard-");
+    mkdirSync(join(root, ".tmp"));
+    const pi = new FakePi();
+    integrationPlugin(pi as unknown as ExtensionAPI);
+    for (const target of [".tmp/new.txt", join(root, ".tmp", "new-abs.txt")]) {
+      const results = await pi.emit("tool_call", writeCallEvent(target), makeCtx(root));
+      expect(results.filter(isBlockFlag), target).toHaveLength(0);
+    }
+  });
+
+  test("allows scheme paths even with a .tmp-looking path inside", async () => {
+    const root = tempDir("omp-tmp-guard-");
+    mkdirSync(join(root, ".tmp"));
+    writeFileSync(join(root, ".tmp", "existing.txt"), "old");
+    const pi = new FakePi();
+    integrationPlugin(pi as unknown as ExtensionAPI);
+    const results = await pi.emit(
+      "tool_call",
+      writeCallEvent("local://repo/.tmp/existing.txt:1-5"),
+      makeCtx(root),
+    );
+    expect(results.filter(isBlockFlag)).toHaveLength(0);
+  });
+
+  test("normalizes [path#TAG] headers and :selectors before comparing", async () => {
+    const root = tempDir("omp-tmp-guard-");
+    mkdirSync(join(root, ".tmp"));
+    writeFileSync(join(root, ".tmp", "existing.txt"), "old");
+    const pi = new FakePi();
+    integrationPlugin(pi as unknown as ExtensionAPI);
+    for (const target of [
+      "[.tmp/existing.txt#1A2B]:12-20",
+      "[.tmp/existing.txt#TAG]:1-5",
+      ".tmp/existing.txt:raw",
+    ]) {
+      const results = await pi.emit("tool_call", writeCallEvent(target), makeCtx(root));
+      const blocked = results.filter(isBlockFlag);
+      expect(blocked, target).toHaveLength(1);
+      expect(reasonText(blocked[0]), target).toBe(TMP_WRITE_BLOCK_REASON);
+    }
+  });
+
+  test("fails open when path resolution throws", async () => {
+    const root = tempDir("omp-tmp-guard-");
+    mkdirSync(join(root, ".tmp"));
+    writeFileSync(join(root, ".tmp", "existing.txt"), "old");
+    const pi = new FakePi();
+    integrationPlugin(pi as unknown as ExtensionAPI);
+    let cwdReads = 0;
+    const ctx = {
+      get cwd(): string {
+        cwdReads++;
+        throw new Error("cwd unavailable");
+      },
+    } as unknown as ExtensionContext;
+    const results = await pi.emit("tool_call", writeCallEvent(".tmp/existing.txt"), ctx);
+    expect(cwdReads).toBeGreaterThan(0); // the guard attempted resolution
+    expect(results.filter(isBlockFlag)).toHaveLength(0);
   });
 });
 

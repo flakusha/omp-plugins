@@ -1,11 +1,14 @@
 /**
  * tool_call / tool_result safety guards registered on the plugin factory's
- * `pi`: GPG signing hard-stop, SSH agent-socket hard-stop, and the
- * destructive-git loss-risk notice. Pure predicates live in ../guards/.
+ * `pi`: GPG, SSH, credential and destructive-git guards, plus the `.tmp`
+ * overwrite hard-stop. Pure predicates live in ../guards/.
  */
 
+import { existsSync } from "node:fs";
+import { resolve, sep } from "node:path";
 import type { ExtensionAPI, ExtensionContext, ToolResultEvent } from "@oh-my-pi/pi-coding-agent";
 import { isToolCallEventType } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
+import { unwrapHashlineHeaderPath } from "@oh-my-pi/pi-coding-agent/tools/hashline-header-path";
 import { credentialMutationReason } from "../guards/credential-guard";
 import { GIT_DESTRUCTIVE_NOTICE, isDestructiveGitCommand } from "../guards/git-destructive-guard";
 import { GPG_BLOCK_REASON, gpgSignHardStop, isGpgTamperCommand } from "../guards/gpg-guard";
@@ -112,5 +115,53 @@ export function registerDestructiveGitNotice(pi: ExtensionAPI): void {
     const command = String(event.input?.command ?? "");
     if (!isDestructiveGitCommand(command)) return;
     ctx.ui.notify?.(GIT_DESTRUCTIVE_NOTICE, "warning");
+  });
+}
+
+/** Reason returned when a `write` would clobber an existing `.tmp` scratch file. */
+export const TMP_WRITE_BLOCK_REASON =
+  "Refusing to overwrite an existing file under <session>/.tmp — scratch files must not be clobbered. Use `edit` for partial changes or write to a unique filename.";
+
+const WRITE_SELECTOR_RE = /:(?:\d[\d,-]*|-\d+|raw|conflicts|img)$/i;
+
+/** Peel trailing read selectors (`:1-30`, `:-10`, `:raw`, compound chains). */
+function peelWriteSelectors(raw: string): string {
+  let path = raw;
+  for (;;) {
+    const next = path.replace(WRITE_SELECTOR_RE, "");
+    if (next === path) return path;
+    path = next;
+  }
+}
+
+/** Reduce a raw model target to the filesystem path the write will touch. */
+function normalizeWriteTarget(raw: string): string {
+  const path = peelWriteSelectors(raw);
+  const unwrapped = unwrapHashlineHeaderPath(path);
+  if (unwrapped !== path) return peelWriteSelectors(unwrapped);
+  // The exported helper only accepts 4-hex tags; cover `[path#TAG]` too.
+  const header = /^\[([^\]]+)\]$/.exec(path.trim());
+  const captured = header?.[1];
+  return captured === undefined ? path : peelWriteSelectors(captured.replace(/#TAG$/i, ""));
+}
+
+/** Register the `.tmp` overwrite guard: existing scratch files are immutable. */
+export function registerTmpWriteGuard(pi: ExtensionAPI): void {
+  pi.on("tool_call", (event, ctx: ExtensionContext) => {
+    if (!isToolCallEventType("write", event)) return;
+    const raw = event.input?.path;
+    if (typeof raw !== "string" || raw === "") return;
+    try {
+      const target = normalizeWriteTarget(raw);
+      // Device/virtual paths are not filesystem writes; fail open.
+      if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(target)) return;
+      const root = resolve(ctx.cwd);
+      const tmpRoot = resolve(root, ".tmp") + sep;
+      const resolved = resolve(root, target);
+      if (!resolved.startsWith(tmpRoot) || !existsSync(resolved)) return;
+      return { block: true, reason: TMP_WRITE_BLOCK_REASON };
+    } catch {
+      return undefined; // resolution must never break the loop
+    }
   });
 }

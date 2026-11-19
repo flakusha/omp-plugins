@@ -213,6 +213,16 @@ const SHELL_PASSTHROUGH: Record<string, true> = {
 const SHELL_STRING_FLAG =
   /(?:^|\s)([a-zA-Z_][\w.-]*)[\s,;&|]+(-{1,2}(?:command|eval|c|e))\s*(?:=\s*)?(?:"([^"\\\n]*(?:\\.[^"\\\n]*)*)"|'([^'\\\n]*(?:\\.[^'\\\n]*)*)'|(\S+))/;
 /**
+ * A second shell-passthrough wrapper nested inside an outer `<wrapper> -c "…"`
+ * payload is redundant and re-hides the command from the line-anchored
+ * bashInterceptor. The sanctioned shape puts flags/env on ONE wrapper only.
+ */
+export const NESTED_WRAPPER_REASON =
+  'nested passthrough wrapper: keep ONE `lean-ctx -c "…"` — flags/env belong on the single ' +
+  'wrapper, not on a second `<wrapper> -c "…"` inside its payload. The inner wrapper re-hides ' +
+  "the command from the line-anchored bashInterceptor.";
+
+/**
  * Split a command string on UNQUOTED shell sequencing separators:
  * `&&` / `||` / `;` / `|`. Quoted regions (single/double quotes) are
  * treated atomically — they never split, and the segment text returned
@@ -908,6 +918,12 @@ function isPassthroughWrapper(match: RegExpMatchArray): boolean {
 function reasonForShellStringMatch(match: RegExpMatchArray): string | undefined {
   const inner = extractInner(match);
   if (!inner) return undefined;
+  // Reuse SHELL_STRING_FLAG + isPassthroughWrapper to spot a second
+  // `<wrapper> -c "…"` inside the inner payload — no bespoke parser. Fresh
+  // regex per scan: matchAll needs /g and a shared lastIndex would leak.
+  for (const nested of inner.matchAll(new RegExp(SHELL_STRING_FLAG, "g"))) {
+    if (isPassthroughWrapper(nested)) return NESTED_WRAPPER_REASON;
+  }
   return evasionReason(inner) ?? checkInnerPayload(inner);
 }
 

@@ -1,6 +1,6 @@
 /**
  * Global slash commands for the oh-my-pi-integration plugin (`/receipt`,
- * `/verify`, `/recall`, `/find-work`, `/finalize`, `/bookkeep`, `/worktree`, `/wt`, `/ticket`, `/task`).
+ * `/verify`, `/recall`, `/find-work`, `/finalize`, `/bookkeep`, `/giwt-worktree`, `/giwt-wt`, `/ticket`, `/task`).
  *
  * Registered from the plugin factory (see index.ts), so they ship with the
  * extension payload and resolve in the default agent and every profile.
@@ -71,7 +71,7 @@ export function buildVerifyPrompt(extra: string): string {
   return extra ? `${base}\n\nExtra focus from the user: ${extra}` : base;
 }
 
-/** Register `/receipt`, `/verify`, `/recall`, `/find-work`, `/finalize`, `/bookkeep`, `/worktree`, `/wt`, `/ticket`, `/task` on the plugin factory's `pi`. */
+/** Register `/receipt`, `/verify`, `/recall`, `/find-work`, `/finalize`, `/bookkeep`, `/giwt-worktree`, `/giwt-wt`, `/ticket`, `/task` on the plugin factory's `pi`. */
 export function registerCommands(pi: ExtensionAPI): void {
   pi.registerCommand("receipt", {
     description:

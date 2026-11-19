@@ -125,19 +125,38 @@ export function regexSafetySummary(result: RegexSafetyResult): string {
   return `checked ${result.checked} rule files: ${result.errors.length} regex-safety errors, ${result.warnings} greedy-lead warnings`;
 }
 
-export async function main(): Promise<number> {
+export async function main(argv: readonly string[] = []): Promise<number> {
+  const json = argv.includes("--json");
   const rulesDir = join(REPO_ROOT, "plugins", "oh-my-pi-integration", "rules");
   try {
     const result = checkRegexSafety(rulesDir);
+    if (json) {
+      console.log(
+        JSON.stringify({
+          ok: result.errors.length === 0,
+          checked: result.checked,
+          errors: result.errors,
+          warnings: result.warnings,
+        }),
+      );
+      return result.errors.length > 0 ? 1 : 0;
+    }
     for (const error of result.errors) console.log(error);
     console.log(regexSafetySummary(result));
     return result.errors.length > 0 ? 1 : 0;
   } catch (e) {
-    console.error(`ERROR: regex safety check failed: ${(e as Error).message}`);
+    const message = `ERROR: regex safety check failed: ${(e as Error).message}`;
+    if (json) {
+      console.log(
+        JSON.stringify({ ok: false, checked: 0, errors: [], warnings: 0, error: message }),
+      );
+    } else {
+      console.error(message);
+    }
     return 1;
   }
 }
 
 if (import.meta.main) {
-  process.exit(await main());
+  process.exit(await main(process.argv.slice(2)));
 }

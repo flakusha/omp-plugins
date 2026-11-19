@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+// size-allow: 400
 // check-rules-sync.ts — validate the universal rules bundle (schema + laydown).
 //
 // TS port of scripts/check-rules-sync.sh (bun >= 1.4; node: builtins + `yaml`).
@@ -10,9 +11,13 @@
 //   2. Sync: the installer's dry-run lays exactly as many rules as ship —
 //      catches renamed/removed rules that a stale target would keep, and
 //      laydown regressions (a rule that stopped being laid down).
+//   3. Content: a real install into an isolated temp target, then every shipped
+//      rule is byte-compared with its copy at both laydown destinations —
+//      catches stale/mismatched/extra installed rules a count alone cannot.
 //
 // Usage:
-//   bun scripts/check-rules-sync.ts [--schema-only]   # skip the installer dry-run
+//   bun scripts/check-rules-sync.ts [--schema-only] [--json]
+//     --schema-only: skip the installer checks; --json: one JSON result on stdout
 //
 // Deliberate differences from the bash original:
 //   - shells out to `bun scripts/install.ts` instead of `bash scripts/install.sh`;
@@ -204,44 +209,173 @@ export async function countLaidDownRules(): Promise<number | undefined> {
   }
 }
 
-export async function main(argv: readonly string[]): Promise<number> {
+/**
+ * Regular `.md` files directly under `dir`, sorted; [] when the dir is absent.
+ * The installer only lays `.md` rules, so non-rule files are ignored on both
+ * sides — an unshipped README in the rules dir is not a laydown regression.
+ */
+function listMdFiles(dir: string): string[] {
+  try {
+    return readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
+      .map((entry) => entry.name)
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Byte-compare every shipped rule with its installed copy at each destination.
+ * `destinations` pairs a human label (used in ERROR messages) with the path.
+ * Returns one ERROR line per missing, stale or extra file; [] when in sync.
+ */
+export function compareInstalledRules(
+  shippedDir: string,
+  destinations: ReadonlyArray<readonly [label: string, dir: string]>,
+): string[] {
+  const shipped = listMdFiles(shippedDir);
+  const shippedSet = new Set(shipped);
+  const failures: string[] = [];
+  for (const [label, dir] of destinations) {
+    const installed = listMdFiles(dir);
+    const installedSet = new Set(installed);
+    for (const name of shipped) {
+      const where = `${label}/${name}`;
+      if (!installedSet.has(name)) {
+        failures.push(`ERROR: installed rule missing: ${where}`);
+      } else if (!readFileSync(join(shippedDir, name)).equals(readFileSync(join(dir, name)))) {
+        failures.push(`ERROR: installed rule content stale: ${where}`);
+      }
+    }
+    for (const name of installed) {
+      if (!shippedSet.has(name)) {
+        failures.push(`ERROR: extra installed rule: ${label}/${name}`);
+      }
+    }
+  }
+  return failures;
+}
+
+/**
+ * Real-install the bundle into an isolated temp target, then byte-compare the
+ * shipped rules with both laydown destinations. Returns ERROR lines, or
+ * undefined when scripts/install.ts is absent (skip the content half).
+ */
+export async function checkInstalledRuleContents(): Promise<string[] | undefined> {
+  const installer = join(REPO_ROOT, "scripts", "install.ts");
+  if (!existsSync(installer)) return undefined;
+  const tmp = mkdtempSync(join(tmpdir(), "rules-sync-content-"));
+  try {
+    const run = await spawnWithTimeout([process.execPath, installer, "--target", tmp], {
+      cwd: REPO_ROOT,
+      stdout: "ignore",
+      stderr: "pipe",
+      gate: "check-rules-sync (installer real install)",
+    });
+    if (!run.ok) throw new Error(formatTimeoutMessage(run.gate, run.timeoutMs));
+    if (run.code !== 0) throw new Error(`installer exited ${run.code}: ${run.stderr.trim()}`);
+    const omp = join(tmp, ".omp");
+    return compareInstalledRules(join(REPO_ROOT, "plugins", "oh-my-pi-integration", "rules"), [
+      ["agent/rules", join(omp, "agent", "rules")],
+      ["rules", join(omp, "rules")],
+    ]);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+export async function main(argv: readonly string[] = []): Promise<number> {
+  const json = argv.includes("--json");
   const schemaOnly = argv.includes("--schema-only");
   const rulesDir = join(REPO_ROOT, "plugins", "oh-my-pi-integration", "rules");
-  console.log(`==> rules schema check (${rulesDir})`);
+  let checked = 0;
+  const say = (line: string): void => {
+    if (!json) console.log(line);
+  };
+  const fail = (message: string, extra: Record<string, unknown> = {}): number => {
+    if (json) {
+      console.log(JSON.stringify({ ok: false, checked, failures: [], ...extra, error: message }));
+    } else {
+      console.error(message);
+    }
+    return 1;
+  };
+  say(`==> rules schema check (${rulesDir})`);
   let schema: SchemaResult;
   try {
     schema = checkRulesSchema(rulesDir);
   } catch {
-    console.error("ERROR: rules schema broken");
-    return 1;
+    return fail("ERROR: rules schema broken");
   }
-  for (const failure of schema.failures) console.log(failure);
-  console.log(schemaSummary(schema));
+  checked = schema.checked;
+  if (!json) {
+    for (const failure of schema.failures) console.log(failure);
+    console.log(schemaSummary(schema));
+  }
   if (schema.failures.length > 0) {
-    console.error("ERROR: rules schema broken");
-    return 1;
+    return fail("ERROR: rules schema broken", { failures: schema.failures });
   }
+
+  let laid: number | undefined;
+  let contentFailures: string[] | undefined;
+  const expected = checked * 2;
   if (!schemaOnly) {
-    console.log("==> rules laydown sync (installer dry-run)");
-    let laid: number | undefined;
+    say("==> rules laydown sync (installer dry-run)");
     try {
       laid = await countLaidDownRules();
     } catch (e) {
-      console.error(`ERROR: ${e instanceof Error ? e.message : String(e)}`);
-      return 1;
+      return fail(`ERROR: ${e instanceof Error ? e.message : String(e)}`, { laid: null, expected });
     }
     if (laid === undefined) {
-      console.log("    SKIP: scripts/install.ts not present yet — skipping laydown sync check");
+      say("    SKIP: scripts/install.ts not present yet — skipping laydown sync check");
     } else {
-      const expected = schema.checked * 2;
-      console.log(`    shipped: ${schema.checked}   laid: ${laid} (expected: ${expected})`);
+      say(`    shipped: ${checked}   laid: ${laid} (expected: ${expected})`);
       if (laid !== expected) {
-        console.error(
+        return fail(
           `ERROR: laid (${laid}) != expected (${expected}) — rules may not be dual-installed correctly`,
+          { laid, expected },
         );
+      }
+    }
+    say("==> installed rule contents (real install into temp target)");
+    try {
+      contentFailures = await checkInstalledRuleContents();
+    } catch (e) {
+      return fail(`ERROR: ${e instanceof Error ? e.message : String(e)}`, {
+        laid: laid ?? null,
+        expected,
+      });
+    }
+    if (contentFailures === undefined) {
+      say("    SKIP: scripts/install.ts not present yet — skipping installed-content check");
+    } else {
+      say(`    compared ${checked} rules at 2 destinations`);
+      if (contentFailures.length > 0) {
+        if (json) {
+          return fail("ERROR: installed rule contents out of sync", {
+            laid: laid ?? null,
+            expected,
+            contentFailures,
+          });
+        }
+        for (const failure of contentFailures) console.error(failure);
         return 1;
       }
     }
+  }
+  if (json) {
+    console.log(
+      JSON.stringify({
+        ok: true,
+        checked,
+        failures: [],
+        laid: schemaOnly ? null : (laid ?? null),
+        expected: schemaOnly ? null : expected,
+        contentFailures: schemaOnly ? null : (contentFailures ?? []),
+      }),
+    );
+    return 0;
   }
   console.log("==> rules bundle OK");
   return 0;

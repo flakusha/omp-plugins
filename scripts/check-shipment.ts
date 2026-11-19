@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+// size-allow: 350
 // check-shipment.ts — guard against shipping dev-only / non-runtime files into a
 // profile. omp walks the plugin package tree and tries to load any *.ts it finds
 // (hooks/pre, top-level agent/extensions). Shipping the unit tests
@@ -8,10 +9,12 @@
 //   * a helper .ts at the top of agent/extensions (non-factory) -> "Extension
 //     does not export a valid factory function".
 //
-// Performs a real (non dry-run) install into an isolated temp target via
+// By default performs a real install into an isolated temp target via
 // `bun scripts/install.ts --target <tmp>` and asserts the shipped tree contains
 // no `__tests__` dirs, no `.bak`/`.original` files, and that the only
 // top-level .ts under .omp/agent/extensions/ is the index.ts factory.
+// `--dry-run` runs the same inspections against the source tree with no temp
+// install; `--json` emits one machine-readable result object instead of text.
 //
 // TS port of scripts/check-shipment.sh. Deliberate differences from the .sh:
 //   - invokes `bun scripts/install.ts` instead of `bash scripts/install.sh`;
@@ -189,20 +192,122 @@ export function checkPayloadCompleteness(root: string = REPO_ROOT): string[] {
   return failures;
 }
 
-/** Returns an error message if AGENT_PAYLOADS is incomplete, or undefined if clean. */
-function checkPayloadCompletenessReport(): string | undefined {
-  const failures = checkPayloadCompleteness();
-  if (failures.length === 0) return undefined;
-  return `AGENT_PAYLOADS incomplete:\n      ${failures.join("\n      ")}`;
+/** Machine-readable result emitted by `--json`. */
+export interface ShipmentJson {
+  ok: boolean;
+  dryRun: boolean;
+  testsDirs: number;
+  leftoverFiles: number;
+  topLevelTs: string[];
+  danglingImports: string[];
+  payloadFailures: string[];
+  errors: string[];
 }
 
-export async function main(): Promise<number> {
+interface Findings {
+  testsDirs: number;
+  leftoverFiles: number;
+  topLevelTs: string;
+  danglingImports: string[];
+}
+
+function emptyFindings(): Findings {
+  return { testsDirs: 0, leftoverFiles: 0, topLevelTs: "", danglingImports: [] };
+}
+
+/** Run the four shipped-tree inspections over one set of source/install paths. */
+function inspectShipment(testsRoot: string, pkgDir: string, extDir: string): Findings {
+  return {
+    testsDirs: countDirsNamed(testsRoot, "__tests__"),
+    leftoverFiles: countLeftoverFiles(pkgDir),
+    topLevelTs: listTopLevelTs(extDir),
+    danglingImports: [
+      ...new Set([...unresolvedImports(extDir), ...unresolvedImports(pkgDir)]),
+    ].sort(),
+  };
+}
+
+function printFindings(f: Findings): void {
+  console.log(`    __tests__ dirs shipped: ${f.testsDirs}`);
+  console.log(`    .bak/.original shipped: ${f.leftoverFiles}`);
+  console.log(
+    `    top-level agent/extensions .ts: ${f.topLevelTs === "" ? "<none>" : f.topLevelTs}`,
+  );
+  console.log(`    unresolved relative imports: ${f.danglingImports.length}`);
+}
+
+/** Build the single JSON object and the human-readable failure reasons. */
+function buildReport(
+  f: Findings,
+  dryRun: boolean,
+  payloadFailures: string[],
+  hardError?: string,
+): ShipmentJson {
+  const errors: string[] = [];
+  if (hardError !== undefined) errors.push(hardError);
+  if (f.testsDirs !== 0) {
+    errors.push(`dev unit tests shipped into profile (${f.testsDirs} __tests__ dirs)`);
+  }
+  if (f.leftoverFiles !== 0) errors.push("backup/leftover files shipped into plugin package");
+  const topError = topLevelTsError(f.topLevelTs);
+  if (topError !== undefined) errors.push(topError);
+  if (f.danglingImports.length !== 0) {
+    errors.push(
+      `dangling relative import(s) in shipped trees:\n      ${f.danglingImports.join("\n      ")}`,
+    );
+  }
+  if (payloadFailures.length !== 0) {
+    errors.push(`AGENT_PAYLOADS incomplete:\n      ${payloadFailures.join("\n      ")}`);
+  }
+  return {
+    ok: errors.length === 0,
+    dryRun,
+    testsDirs: f.testsDirs,
+    leftoverFiles: f.leftoverFiles,
+    topLevelTs: f.topLevelTs === "" ? [] : f.topLevelTs.split("\n"),
+    danglingImports: f.danglingImports,
+    payloadFailures,
+    errors,
+  };
+}
+
+function emitJson(report: ShipmentJson): number {
+  console.log(JSON.stringify(report));
+  return report.ok ? 0 : 1;
+}
+
+export async function main(argv: readonly string[] = []): Promise<number> {
+  const dryRun = argv.includes("--dry-run");
+  const json = argv.includes("--json");
+  const pluginSrc = join(REPO_ROOT, "plugins", "oh-my-pi-integration");
+  const extSrc = join(pluginSrc, "extensions");
+
+  // Dry run: inspect the source tree directly — no temp target, no installer.
+  if (dryRun) {
+    const f = inspectShipment(pluginSrc, pluginSrc, extSrc);
+    // The installer prunes __tests__ dirs during laydown; dry-run emulates the
+    // shipped tree, so dev tests in the source tree are not a finding here.
+    f.testsDirs = 0;
+    const report = buildReport(f, true, []);
+    if (json) return emitJson(report);
+    console.log("==> shipment check (DRY RUN — source tree, no install)");
+    printFindings(f);
+    if (!report.ok) {
+      for (const e of report.errors) console.error(`ERROR: ${e}`);
+      return 1;
+    }
+    console.log("==> shipment check OK (dry run)");
+    return 0;
+  }
+
   const tmp = mkdtempSync(join(tmpdir(), "ship-check-"));
   try {
-    console.log(`==> shipment check (install into ${tmp})`);
+    if (!json) console.log(`==> shipment check (install into ${tmp})`);
     const installer = join(REPO_ROOT, "scripts", "install.ts");
     if (!existsSync(installer)) {
-      return fail("scripts/install.ts not found — cannot run the shipment check");
+      const msg = "scripts/install.ts not found — cannot run the shipment check";
+      if (json) return emitJson(buildReport(emptyFindings(), false, [], msg));
+      return fail(msg);
     }
     const run = await spawnWithTimeout([process.execPath, installer, "--target", tmp], {
       cwd: REPO_ROOT,
@@ -210,48 +315,42 @@ export async function main(): Promise<number> {
       stderr: "inherit",
       gate: "check-shipment (installer)",
     });
-    if (!run.ok) return fail(formatTimeoutMessage(run.gate, run.timeoutMs));
-    const installCode = run.code;
-    if (installCode !== 0) return installCode;
+    if (!run.ok) {
+      const msg = formatTimeoutMessage(run.gate, run.timeoutMs);
+      if (json) return emitJson(buildReport(emptyFindings(), false, [], msg));
+      return fail(msg);
+    }
+    if (run.code !== 0) {
+      if (json) {
+        return emitJson(buildReport(emptyFindings(), false, [], `installer exited ${run.code}`));
+      }
+      return run.code;
+    }
 
     const ompDir = join(tmp, ".omp");
     const instPkg = join(ompDir, "plugins", "node_modules", "oh-my-pi-integration");
     const instExt = join(ompDir, "agent", "extensions");
+    const f = inspectShipment(ompDir, instPkg, instExt);
+    const payloadFailures = checkPayloadCompleteness();
+    const report = buildReport(f, false, payloadFailures);
 
-    // 1) no unit-test trees may ship in the plugin package or the agent payloads
-    const nTests = countDirsNamed(ompDir, "__tests__");
-    console.log(`    __tests__ dirs shipped: ${nTests}`);
-    if (nTests !== 0) return fail(`dev unit tests shipped into profile (${nTests} __tests__ dirs)`);
+    if (json) return emitJson(report);
+    printFindings(f);
+    if (f.testsDirs !== 0) {
+      return fail(`dev unit tests shipped into profile (${f.testsDirs} __tests__ dirs)`);
+    }
     if (!existsSync(instPkg)) return fail(`plugin package not installed at ${instPkg}`);
-
-    // 2) no leftover .bak / .original files ship in the package
-    const nBak = countLeftoverFiles(instPkg);
-    console.log(`    .bak/.original shipped: ${nBak}`);
-    if (nBak !== 0) return fail("backup/leftover files shipped into plugin package");
-
-    // 3) only the real extension factory sits at the top of agent/extensions
-    const tops = listTopLevelTs(instExt);
-    console.log(`    top-level agent/extensions .ts: ${tops === "" ? "<none>" : tops}`);
-    const topsError = topLevelTsError(tops);
+    if (f.leftoverFiles !== 0) return fail("backup/leftover files shipped into plugin package");
+    const topsError = topLevelTsError(f.topLevelTs);
     if (topsError !== undefined) return fail(topsError);
-
-    // 4) every relative import in the shipped trees resolves on disk —
-    //    one dangling module stops the whole entry at load. Check both the
-    //    agent/extensions payload and the full plugin package (which includes
-    //    hooks/pre/*.ts).
-    const dangling = [...unresolvedImports(instExt), ...unresolvedImports(instPkg)].sort();
-    console.log(`    unresolved relative imports: ${dangling.length}`);
-    if (dangling.length !== 0) {
+    if (f.danglingImports.length !== 0) {
       return fail(
-        `dangling relative import(s) in shipped trees:\n      ${dangling.join("\n      ")}`,
+        `dangling relative import(s) in shipped trees:\n      ${f.danglingImports.join("\n      ")}`,
       );
     }
-
-    // 5) AGENT_PAYLOADS completeness — every source file must be listed,
-    //    every listed entry must exist
-    const payloadError = checkPayloadCompletenessReport();
-    if (payloadError !== undefined) return fail(payloadError);
-
+    if (payloadFailures.length !== 0) {
+      return fail(`AGENT_PAYLOADS incomplete:\n      ${payloadFailures.join("\n      ")}`);
+    }
     console.log("==> shipment check OK");
     return 0;
   } finally {
@@ -260,5 +359,5 @@ export async function main(): Promise<number> {
 }
 
 if (import.meta.main) {
-  process.exit(await main());
+  process.exit(await main(process.argv.slice(2)));
 }

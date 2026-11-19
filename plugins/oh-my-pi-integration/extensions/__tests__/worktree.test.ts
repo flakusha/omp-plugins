@@ -139,12 +139,30 @@ describe("worktree handler", () => {
     const pi = setup();
     const notified: Array<[string, string | undefined]> = [];
     const cwd = tempDir("wt-hu-");
-    await pi.commands.get("worktree")?.handler("", makeCtx(cwd, notified));
-    await pi.commands.get("worktree")?.handler("lonely-name", makeCtx(cwd, notified));
+    await pi.commands.get("giwt-worktree")?.handler("", makeCtx(cwd, notified));
+    await pi.commands.get("giwt-worktree")?.handler("lonely-name", makeCtx(cwd, notified));
     expect(notified).toHaveLength(2);
     expect(notified[0]?.[1]).toBe("info");
-    expect(notified[0]?.[0]).toContain("usage: /worktree <name> <task...>");
+    expect(notified[0]?.[0]).toContain("usage: /giwt-worktree <name> <task...>");
     expect(notified[1]?.[1]).toBe("error");
+    expect(pi.execCalls).toHaveLength(0);
+    expect(pi.sentUserMessages).toHaveLength(0);
+  });
+
+  test("bare command lists existing worktrees read-only", async () => {
+    const pi = setup();
+    const notified: Array<[string, string | undefined]> = [];
+    const root = tempDir("wt-hlist-");
+    mkdirSync(join(root, "tree", "ci-fixes"), { recursive: true });
+    mkdirSync(join(root, "tree", "docs"), { recursive: true });
+    await pi.commands.get("giwt-worktree")?.handler("", makeCtx(root, notified));
+    expect(notified).toHaveLength(1);
+    expect(notified[0]?.[1]).toBe("info");
+    const message = notified[0]?.[0] ?? "";
+    expect(message).toContain("existing worktrees:");
+    expect(message).toContain("ci-fixes");
+    expect(message).toContain("docs");
+    expect(message).toContain("usage: /giwt-worktree <name> <task...>");
     expect(pi.execCalls).toHaveLength(0);
     expect(pi.sentUserMessages).toHaveLength(0);
   });
@@ -153,7 +171,7 @@ describe("worktree handler", () => {
     const pi = setup();
     const notified: Array<[string, string | undefined]> = [];
     const cwd = tempDir("wt-hbad-");
-    await pi.commands.get("worktree")?.handler("../evil do things", makeCtx(cwd, notified));
+    await pi.commands.get("giwt-worktree")?.handler("../evil do things", makeCtx(cwd, notified));
     expect(notified[0]?.[0]).toContain("[A-Za-z0-9._-]");
     expect(pi.execCalls).toHaveLength(0);
     expect(pi.sentUserMessages).toHaveLength(0);
@@ -163,7 +181,7 @@ describe("worktree handler", () => {
     const pi = setup();
     const root = tempDir("wt-hcreate-");
     await pi.commands
-      .get("worktree")
+      .get("giwt-worktree")
       ?.handler("ci-fixes Proceed with fixes for Github CICD", makeCtx(root));
     expect(pi.execCalls).toEqual([
       {
@@ -181,7 +199,7 @@ describe("worktree handler", () => {
     pi.throwOnExec = true;
     const notified: Array<[string, string | undefined]> = [];
     await pi.commands
-      .get("worktree")
+      .get("giwt-worktree")
       ?.handler("taken do work", makeCtx(tempDir("wt-hfail-"), notified));
     expect(notified[0]?.[0]).toContain("could not create worktree");
     expect(notified[0]?.[1]).toBe("error");
@@ -192,7 +210,7 @@ describe("worktree handler", () => {
     const pi = setup();
     const root = tempDir("wt-hreuse-");
     mkdirSync(join(root, "tree", "resume-me"), { recursive: true });
-    await pi.commands.get("worktree")?.handler("resume-me keep going", makeCtx(root));
+    await pi.commands.get("giwt-worktree")?.handler("resume-me keep going", makeCtx(root));
     expect(pi.execCalls).toHaveLength(0);
     expect(pi.sentUserMessages[0]).toContain("reused");
   });
@@ -201,7 +219,7 @@ describe("worktree handler", () => {
     const pi = setup();
     const root = tempDir("wt-giwt-");
     writeFileSync(join(root, "giwt.toml"), '[paths]\ntree = "tree"\n');
-    await pi.commands.get("worktree")?.handler("feat-x implement feature X", makeCtx(root));
+    await pi.commands.get("giwt-worktree")?.handler("feat-x implement feature X", makeCtx(root));
     // giwt is tried first (not git worktree add)
     expect(pi.execCalls).toEqual([{ command: "giwt", args: ["new", "feat-x"] }]);
     expect(pi.execCalls.some((c) => c.command === "git")).toBe(false);
@@ -214,7 +232,7 @@ describe("worktree handler", () => {
     registerWorktree(pi as unknown as ExtensionAPI);
     const root = tempDir("wt-giwt-fb-");
     writeFileSync(join(root, "giwt.toml"), "[paths]\n");
-    await pi.commands.get("worktree")?.handler("feat-y implement Y", makeCtx(root));
+    await pi.commands.get("giwt-worktree")?.handler("feat-y implement Y", makeCtx(root));
     // Both giwt (failed) and git (fallback) should be called
     expect(pi.execCalls.some((c) => c.command === "giwt")).toBe(true);
     expect(pi.execCalls.some((c) => c.command === "git")).toBe(true);

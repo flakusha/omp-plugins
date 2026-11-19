@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext } from "@oh-my-pi/pi-coding-agent";
+import { BUILTIN_SLASH_COMMAND_RESERVED_NAMES } from "@oh-my-pi/pi-coding-agent/slash-commands/builtin-registry";
 import {
   buildVerifyPrompt,
   projectKeysFor,
@@ -86,23 +87,30 @@ some useful detail
 `;
 
 describe("registerCommands", () => {
-  test("registers receipt, verify, recall, find-work, finalize, bookkeep, worktree, wt, ticket, and task with descriptions", () => {
+  test("registers receipt, verify, recall, find-work, finalize, bookkeep, giwt-worktree, giwt-wt, ticket, and task with descriptions", () => {
     const commands = registered();
     expect([...commands.keys()].sort()).toEqual([
       "bookkeep",
       "finalize",
       "find-work",
+      "giwt-worktree",
+      "giwt-wt",
       "recall",
       "receipt",
       "task",
       "ticket",
       "verify",
-      "worktree",
-      "wt",
     ]);
     for (const { description } of commands.values()) {
       expect(description).toBeString();
     }
+  });
+
+  test("does not collide with omp built-in slash command names or aliases", () => {
+    const collisions = [...registered().keys()].filter((name) =>
+      BUILTIN_SLASH_COMMAND_RESERVED_NAMES.has(name),
+    );
+    expect(collisions).toEqual([]);
   });
 });
 

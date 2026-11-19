@@ -1,7 +1,7 @@
 ---
 name: no-redundant-cwd-routing
 description: "When a bash command re-states the session cwd (git -C <cwd>/-C ., --git-dir/--work-tree pointing at cwd, cd/pushd-to-cwd chain prefixes, inline GIT_DIR=/GIT_WORK_TREE= at cwd, generic --cwd/--dir/--prefix/-C at cwd): blocked — the bash tool already runs in the session cwd (repo root or worktree); re-stating it hides the real command from interception/review; run the bare command instead; deliberate cross-repo routing stays allowed with a stated reason"
-condition: ["^(?=[\\s\\S]*git\\s+-C\\s)(?=[\\s\\S]*--git-dir)(?=[\\s\\S]*--work-tree)(?=[\\s\\S]*GIT_DIR=)(?=[\\s\\S]*GIT_WORK_TREE=)(?=[\\s\\S]*--cwd)(?=[\\s\\S]*(cd|pushd)\\s+\\.?[\\s\\S]{0,40}&&)(?=[\\s\\S]*redundant (cwd|directory)|re-?stating the (cwd|working directory)|current (repo|worktree) root|already (run|runs) in (the )?(session )?cwd)"]
+condition: ["git\\s+-C\\s", "--git-dir|--work-tree|GIT_DIR=|GIT_WORK_TREE=|--cwd", "(?:cd|pushd)\\s+\\.?\\s*&&", "redundant (?:cwd|directory)|re-?stating the (?:cwd|working directory)|current (?:repo|worktree) root|already (?:run|runs) in (?:the )?(?:session )?cwd"]
 scope: ["tool:bash"]
 ---
 

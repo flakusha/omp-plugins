@@ -3,7 +3,7 @@
 
 # BUG: git-config-blocklist output scan fires on agent prose — agent cannot tell user what command to run
 
-**Status:** open
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Tags:** rules, output-scan, scope-boundary

@@ -1,3 +1,4 @@
+// size-allow: 280
 /**
  * `/task` argument model and parsing: the ParsedTask shape and the pure
  * argv → ParsedTask parser. One left-to-right scan; known flags are

@@ -16,14 +16,14 @@
     "giwt": "file:../giwt"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.5.15",
-    "@oh-my-pi/pi-ai": "18.12.6",
-    "@oh-my-pi/pi-coding-agent": "18.12.6",
-    "@types/bun": "^1.4.2",
-    "@types/node": "^26.6.4",
-    "jscpd": "^5.4.0",
-    "knip": "^6.39.0",
-    "oxlint": "^1.86.0",
+    "@biomejs/biome": "^2.6.8",
+    "@oh-my-pi/pi-ai": "19.0.0",
+    "@oh-my-pi/pi-coding-agent": "19.0.0",
+    "@types/bun": "^1.4.4",
+    "@types/node": "^26.6.6",
+    "jscpd": "^5.4.3",
+    "knip": "^6.46.1",
+    "oxlint": "^1.94.0",
     "typescript": "^7.0.2",
     "yaml": "^2.9.1"
   },

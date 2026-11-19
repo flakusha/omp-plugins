@@ -1,7 +1,7 @@
 ---
 name: stop-on-external-blockage
 description: "On GPG/SSH/agent/lock/service blockage, stop and ask the user to resolve it or propose a plan — never unblock by deleting lock files, killing/restarting agents or services, restarting the program/system, or destructive /tmp experiments that disturb shared state"
-condition: ["^(?=[\\s\\S]*(rm -f|rm|delete|remove|unlink))(?=[\\s\\S]*\\.lock)(?=[\\s\\S]*stale lock)(?=[\\s\\S]*lock file)(?=[\\s\\S]*kill (gpg|ssh)-agent)(?=[\\s\\S]*gpgconf --kill)(?=[\\s\\S]*killall (gpg|ssh|agent))(?=[\\s\\S]*systemctl (restart|stop|start))(?=[\\s\\S]*service)(?=[\\s\\S]*(restart|stop))(?=[\\s\\S]*restart (the )?(gpg|ssh|agent|daemon|service|harness|program|system))(?=[\\s\\S]*\\breboot\\b)(?=[\\s\\S]*bypass)(?=[\\s\\S]*(passphrase|pin|pinentry|secret))(?=[\\s\\S]*unlock)(?=[\\s\\S]*(key|gpg|ssh))(?=[\\s\\S]*(rm|delete|remove))(?=[\\s\\S]*/tmp/)(?=[\\s\\S]*test)(?=[\\s\\S]*in /tmp)"]
+condition: ["(?:rm -f|rm|delete|remove|unlink)[\\s\\S]{0,60}\\.lock", "stale lock|lock file", "kill (?:gpg|ssh)-agent|gpgconf --kill|killall (?:gpg|ssh|agent)", "systemctl (?:restart|stop|start)|service\\s+\\w+\\s+(?:restart|stop|start)", "\\breboot\\b", "(?:passphrase|pin|pinentry|secret)[\\s\\S]{0,60}(?:unlock|bypass)", "in /tmp[\\s\\S]{0,40}(?:test|experiment)"]
 scope: ["tool:bash", "text"]
 ---
 

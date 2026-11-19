@@ -1,16 +1,16 @@
 /**
- * `/wt` — worktrunk bridge for git worktree lifecycle.
+ * `/giwt-wt` — worktrunk bridge for git worktree lifecycle.
  *
  * Decision (2026-09-12): wrap, don't fork. Worktrunk (MIT/Apache-2.0,
  * max-sixty/worktrunk) owns switch/list/merge/remove path templating, hooks,
  * aliases, and copy-ignored reflink; the repo's own tracker
  * (scripts/worktree + git-issue + .plan) owns ticketing, GPG-signed commits,
  * and lock/signal-safe finalize with check gates — which worktrunk has no
- * equivalent for. So `/wt` delegates lifecycle to `wt` when it is on PATH
+ * equivalent for. So `/giwt-wt` delegates lifecycle to `wt` when it is on PATH
  * and always routes ticket flows to the repo tracker. No new binary dep:
  * `wt` absent means the prompt falls back to the existing CLI/git paths.
  *
- * 2026-09-26: tracker verbs and the /wt init template aliases prefer
+ * 2026-09-26: tracker verbs and the /giwt-wt init template aliases prefer
  * `giwt` when it is on PATH — giwt supersedes scripts/worktree; the
  * bun-run scripts/worktree forms remain the fallback when giwt is absent.
  *
@@ -45,7 +45,7 @@ export interface WtEnv {
 }
 
 /**
- * Project hooks template written by `/wt init`. Encodes the repo's own
+ * Project hooks template written by `/giwt-wt init`. Encodes the repo's own
  * conventions as worktrunk config: worktrees under `tree/`, ignored-cache
  * sharing on create, check gate before merge, and aliases bridging the
  * tracker worktrunk deliberately has no equivalent for (ticket/sync).
@@ -55,7 +55,7 @@ export interface WtEnv {
 export function buildWtTomlTemplate(env: WtEnv): string {
   const tracker = env.giwt ? "giwt" : "bun run scripts/worktree/";
   return `# worktrunk project config — lifecycle via wt, tracking via ${env.giwt ? "giwt" : "the repo CLI"}.
-# Managed by /wt init; worktrunk approves project commands on first run.
+# Managed by the worktree bridge command; worktrunk approves project commands on first run.
 worktree-path = "tree/{{ branch | sanitize }}"
 
 [post-start]
@@ -112,22 +112,22 @@ function envLine(env: WtEnv): string {
   );
 }
 
-/** Read-only summary for bare `/wt` and `/wt status` (notify, no turn). */
+/** Read-only summary for bare `/giwt-wt` and `/giwt-wt status` (notify, no turn). */
 export function buildWtStatus(env: WtEnv): string {
   const lines = [
     `wt: ${env.wtOnPath ? "available" : "not on PATH (lifecycle falls back to git/scripts/worktree)"}`,
-    `project hooks: ${env.wtToml ? ".config/wt.toml present" : "absent — /wt init writes the template"}`,
+    `project hooks: ${env.wtToml ? ".config/wt.toml present" : "absent — /giwt-wt init writes the template"}`,
     `tracker: ${env.worktreeCli ? "scripts/worktree present" : "absent"}${
       env.planDir ? " + .plan" : ""
     }${env.gitIssue ? " + git-issue" : ""}`,
     `giwt on PATH: ${env.giwt ? "yes — tracker verbs and init aliases route through giwt" : "no — tracker verbs use scripts/worktree when present"}`,
-    "usage: /wt <switch|list|merge|remove|...|ticket|sync|init|status>",
+    "usage: /giwt-wt <switch|list|merge|remove|...|ticket|sync|init|status>",
   ];
   return lines.join("\n");
 }
 
 /**
- * Build the turn prompt for a doing-thing `/wt` invocation.
+ * Build the turn prompt for a doing-thing `/giwt-wt` invocation.
  * Pure — all fs/PATH facts come from `env`.
  */
 export function buildWtPrompt(env: WtEnv, sub: string, rest: string): string {
@@ -181,11 +181,11 @@ function buildWtLifecyclePrompt(env: WtEnv, sub: string, arg: string): string {
     `Detected environment: ${envLine(env)}.`,
     env.wtToml
       ? "Project hooks in .config/wt.toml run automatically (approve on first run); --yes only for automation, --no-hooks only to isolate a hook failure."
-      : "No .config/wt.toml yet — /wt init writes the template (post-start cache sharing, pre-merge check gate, ticket/sync aliases).",
+      : "No .config/wt.toml yet — /giwt-wt init writes the template (post-start cache sharing, pre-merge check gate, ticket/sync aliases).",
     "Ticketing stays on the repo tracker (/bookkeep, /find-work); GPG-sign commits per repo convention and finalize through the repo's audited path (/finalize) rather than wt merge when check gates must run.",
   ].join("\n");
 }
-/** Subcommands `/wt` accepts: lifecycle verbs, tracker verbs, init/status. */
+/** Subcommands `/giwt-wt` accepts: lifecycle verbs, tracker verbs, init/status. */
 export const WT_SUBCOMMANDS = [
   "switch",
   "list",
@@ -197,7 +197,7 @@ export const WT_SUBCOMMANDS = [
 ];
 
 /**
- * Tab completion for `/wt …`: the first token only — subcommand names.
+ * Tab completion for `/giwt-wt …`: the first token only — subcommand names.
  * Later tokens are free-form (branch names, tracker args).
  */
 export function wtCompletions(argPrefix: string): string[] {
@@ -208,10 +208,10 @@ export function wtCompletions(argPrefix: string): string[] {
   return WT_SUBCOMMANDS.filter((sub) => sub.startsWith(partial));
 }
 
-/** Register `/wt` on the plugin factory's `pi`. */
+/** Register `/giwt-wt` on the plugin factory's `pi`. */
 export function registerWt(pi: ExtensionAPI): void {
-  pi.registerCommand("wt", {
-    description: "Worktrunk bridge: /wt <switch|list|merge|remove|ticket|sync|init|status>",
+  pi.registerCommand("giwt-wt", {
+    description: "Worktrunk bridge: /giwt-wt <switch|list|merge|remove|ticket|sync|init|status>",
     getArgumentCompletions: (argumentPrefix: string) =>
       argumentItems(argumentPrefix, wtCompletions(argumentPrefix)),
     handler: async (args: string, ctx: ExtensionCommandContext) => {

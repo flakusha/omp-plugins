@@ -3,7 +3,7 @@
 
 # BUG: shell-inline-env-blocklist prose scan fires on command-free agent prose
 
-**Status:** open
+**Status:** Done
 **Priority:** high
 **Effort:** Small
 **Tags:** rules, output-scan, scope-boundary

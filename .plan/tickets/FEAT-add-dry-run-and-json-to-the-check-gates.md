@@ -3,7 +3,7 @@
 
 # FEAT: add --dry-run and --json to the check gates
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Medium
 **Tags:** check-gate, ci
@@ -20,6 +20,8 @@ Fix: `--dry-run` inspects the source tree without a temp install; every check sc
 
 **Acceptance Criteria:**
 
-- [ ] `check-shipment --dry-run` checks the source tree without laying down a target
-- [ ] check scripts support `--json`
+- [x] `check-shipment --dry-run` checks the source tree without laying down a target
+- [x] check scripts support `--json`
 
+
+**Resolved:** 2026-11-19. `--dry-run` inspects the source tree without an install and ignores dev `__tests__` dirs (the installer prunes them); all four check scripts emit one JSON object with `ok` plus per-check fields. Evidence: each `--json` CLI returned a parseable report, `--dry-run --json` returned `{"ok":true,"dryRun":true,...}` on the repo, and `bun run verify` passed end-to-end with coverage 93.33%.
