@@ -6,7 +6,7 @@ Route every command execution and code edit through the harness tooling — raw 
 - Never write outside the project root via redirection, tee, or heredoc; never system directories.
 - Details and enforcement: the `harness-tooling-discipline` rule and the config `bashInterceptor` patterns.
 - Routing tiers: prefer lean-ctx MCP for file work (`mcp__lean_ctx_ctx_read` with `mode="anchored"`, `mcp__lean_ctx_ctx_patch`, `mcp__lean_ctx_ctx_shell`); use a single `lean-ctx -c "bun run verify"` when the harness tool is needed; use `lean-ctx -c "rtk git status"` for the token-saving wrapper; use bare `rtk git status` where direct execution is allowed. One wrapper only — nested `lean-ctx -c "lean-ctx -c …"` and embedded env flags are blocked.
-- Reads: project-scoped via `mcp__lean_ctx_ctx_read`/`mcp__lean_ctx_ctx_tree`; any path or line window via `rtk read <path>` (`--head-lines`/`--tail-lines`/`--line-numbers`) or `rtk ls`; native `read` only for `:N-M`/`:-N`/`:raw`/`:img?q=` selectors with no lean-ctx equivalent.
+- Reads: project-scoped via `mcp__lean_ctx_ctx_read`/`mcp__lean_ctx_ctx_tree`; any path or line window via `rtk read <path>` (`--head-lines`/`--tail-lines`/`--line-numbers`) or `rtk ls`; URLs via `mcp__lean_ctx_ctx_url_read` (rendered) or `rtk wget -qO-` (raw HTML); native `read` only for `:N-M`/`:-N`/`:raw`/`:img?q=` selectors and binary/doc formats with no lean-ctx/rtk equivalent.
 
 Multi-agent intercom — when sibling agents/sessions share this repo, coordinate via `.tmp/intercom/` (gitignored scratch; native `write` allowed there):
 - Before starting: read `WHO-DOES-WHAT.md` (ownership + forbidden zones); claim your lane by creating `LANE-<name>.md` before touching its scope; sibling-owned trees are report-only — never rebase, land, or edit.

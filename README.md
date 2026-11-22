@@ -139,8 +139,11 @@ lean-ctx covers `eval`/`edit`/`write`/`glob` natively via the
 `less`/`more`/`ls`) is routed by the bashInterceptor and the evasion guard's
 `TOOL_FIX` to `mcp__lean_ctx_ctx_read`/`ctx_tree` for project-scoped paths and
 `rtk read`/`rtk ls` for any path (line windows, selectors, out-of-root).
-Native `read` stays sanctioned only for `:N-M`/`:-N`/`:raw` selectors lean-ctx
-cannot express. Other noisy command classes can redirect to an MCP tool with
+URLs go to `mcp__lean_ctx_ctx_url_read` (rendered text/PDF/YouTube) or
+`rtk wget -qO-` (raw HTML). Native `read` stays sanctioned for `:N-M`/`:-N`/
+`:raw` selectors and binary/document formats (PDF, images, archives, SQLite,
+video) — neither rtk nor lean-ctx decodes them. Other noisy command classes
+can redirect to an MCP tool with
 no code — `tool:` accepts any available tool name, MCP included. Documented
 template, **not** instantiated (the redirected model call re-issues the
 original command through lean-ctx's compressed shell):

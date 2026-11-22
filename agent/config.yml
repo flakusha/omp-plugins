@@ -88,7 +88,7 @@ bashInterceptor:
   patterns:
     - pattern: ^\s*(cat|head|tail|less|more)\s+
       tool: read
-      message: "Project-scoped reads: `mcp__lean_ctx_ctx_read` {\"path\": \"…\"}; any path or line window: `rtk read <path>` (`--head-lines`/`--tail-lines`/`--line-numbers`). Native `read` stays only for `:N-M`/`:-N`/`:raw` selectors with no lean-ctx equivalent."
+      message: "Project-scoped reads: `mcp__lean_ctx_ctx_read` {\"path\": \"…\"}; any path or line window: `rtk read <path>` (`--head-lines`/`--tail-lines`/`--line-numbers`); URLs: `mcp__lean_ctx_ctx_url_read` (rendered) or `rtk wget -qO- <url>` (raw HTML). Native `read` stays only for `:N-M`/`:-N`/`:raw` selectors and binary/doc formats (no lean-ctx/rtk equivalent)."
     - pattern: ^\s*(grep|rg|ripgrep|ag|ack)\s+
       tool: grep
       message: "Use the `grep` tool instead of grep/rg (`{\"pattern\": \"…\", \"path\": \"…\"}`)."
