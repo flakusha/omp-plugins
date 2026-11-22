@@ -134,11 +134,14 @@ and commands run raw. One known interaction: rtk rewrites `git push` →
 the (stricter, non-line-anchored) `harness-evasion-guard` block instead of an
 ask prompt.
 
-lean-ctx already covers `eval`/`edit`/`write`/`glob` natively via the
-`lean-ctx-native-reroute` pre-hook, so the residual bash→lean-ctx gap is
-currently empty. If a genuinely noisy command class ever needs lean-ctx's
-compressed shell, the bashInterceptor can redirect to an MCP tool with no
-code — `tool:` accepts any available tool name, MCP included. Documented
+lean-ctx covers `eval`/`edit`/`write`/`glob` natively via the
+`lean-ctx-native-reroute` pre-hook; the read family (`cat`/`head`/`tail`/
+`less`/`more`/`ls`) is routed by the bashInterceptor and the evasion guard's
+`TOOL_FIX` to `mcp__lean_ctx_ctx_read`/`ctx_tree` for project-scoped paths and
+`rtk read`/`rtk ls` for any path (line windows, selectors, out-of-root).
+Native `read` stays sanctioned only for `:N-M`/`:-N`/`:raw` selectors lean-ctx
+cannot express. Other noisy command classes can redirect to an MCP tool with
+no code — `tool:` accepts any available tool name, MCP included. Documented
 template, **not** instantiated (the redirected model call re-issues the
 original command through lean-ctx's compressed shell):
 

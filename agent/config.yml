@@ -88,16 +88,16 @@ bashInterceptor:
   patterns:
     - pattern: ^\s*(cat|head|tail|less|more)\s+
       tool: read
-      message: "Use the `read` tool instead of cat/head/tail (`{\"path\": \"…\"}`); cat only for paths outside the project root."
+      message: "Project-scoped reads: `mcp__lean_ctx_ctx_read` {\"path\": \"…\"}; any path or line window: `rtk read <path>` (`--head-lines`/`--tail-lines`/`--line-numbers`). Native `read` stays only for `:N-M`/`:-N`/`:raw` selectors with no lean-ctx equivalent."
     - pattern: ^\s*(grep|rg|ripgrep|ag|ack)\s+
       tool: grep
       message: "Use the `grep` tool instead of grep/rg (`{\"pattern\": \"…\", \"path\": \"…\"}`)."
     - pattern: ^\s*(find|fd|locate)\s+.*(-name|-iname|-type|--type|-glob)
       tool: glob
-      message: "Use the `glob` tool instead of find/fd (`{\"pattern\": \"…\"}`); directory listings: `read` on the directory."
+      message: "Use the `glob` tool instead of find/fd (`{\"pattern\": \"…\"}`); directory listings: `mcp__lean_ctx_ctx_tree` (project) / `rtk ls` (any path)."
     - pattern: ^\s*ls\s+
       tool: read
-      message: "Use the `read` tool on a directory instead of `ls` (`{\"path\": \"…\"}`)."
+      message: "Project-scoped listing: `mcp__lean_ctx_ctx_tree` {\"path\": \"…\"}; any path: `rtk ls <dir>`; native `read` on the directory stays as fallback."
     - pattern: ^\s*sed\s+(-i|--in-place)
       tool: edit
       message: "Use the `edit` tool instead of sed -i. It provides diff preview and fuzzy matching."

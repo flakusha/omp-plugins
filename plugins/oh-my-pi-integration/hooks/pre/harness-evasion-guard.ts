@@ -441,15 +441,16 @@ const WRAPPER_FIX: Record<string, string> = {
 
 /**
  * Dedicated-tool fix per intercepted binary — mirrors the agent/config.yml
- * bashInterceptor routing (read/grep/glob/edit).
+ * bashInterceptor routing (lean-ctx project-scoped / rtk any-path for reads;
+ * grep/glob/edit stay on their dedicated harness tools).
  */
 const TOOL_FIX: Record<string, string> = {
-  cat: '`read` tool: {"path": "<file>"} — selectors: `:-N` last N lines, `N-M` range, `:raw`.',
-  head: '`read` tool: {"path": "<file>:N-M"} (leading range).',
-  tail: '`read` tool: {"path": "<file>:-N"} (last N lines).',
-  less: '`read` tool: {"path": "<file>"}.',
-  more: '`read` tool: {"path": "<file>"}.',
-  ls: '`read` tool on the directory: {"path": "<dir>"} (or ctx_tree).',
+  cat: 'project: `mcp__lean_ctx_ctx_read` {"path": "<file>"}; any path: `rtk read <file>`; native `read` only for `:N-M`/`:raw` selectors.',
+  head: 'project: `mcp__lean_ctx_ctx_read` {"path": "<file>"}; any path/line window: `rtk read --head-lines N <file>`; native `read` `{"path": "<file>:N-M"}` also works.',
+  tail: 'project: `mcp__lean_ctx_ctx_read` {"path": "<file>"}; any path/line window: `rtk read --tail-lines N <file>`; native `read` `{"path": "<file>:-N"}` also works.',
+  less: 'project: `mcp__lean_ctx_ctx_read` {"path": "<file>"}; any path: `rtk read <file>`.',
+  more: 'project: `mcp__lean_ctx_ctx_read` {"path": "<file>"}; any path: `rtk read <file>`.',
+  ls: 'project: `mcp__lean_ctx_ctx_tree` {"path": "<dir>"}; any path: `rtk ls <dir>`; native `read` on the dir stays as fallback.',
   grep: '`grep` tool: {"pattern": "…", "path": "…"}; for command OUTPUT capture to an in-root `.tmp/` file first, or use the command\'s own filter (e.g. `git log --grep=`).',
   rg: '`grep` tool: {"pattern": "…", "path": "…"}.',
   ripgrep: '`grep` tool: {"pattern": "…", "path": "…"}.',

@@ -21,9 +21,11 @@
 //                       ad-hoc tool calls.
 //   glob  -> ctx_glob  — respects .gitignore, compact results.
 //
-// `read`/`grep` deliberately stay native: selector reads (`file.ts:50-200`,
-// `:raw`, `:img?q=`) are heavily used with no ctx_* equivalent, and blocking
-// them was the riskiest part of the old hook — not restored.
+// `read`/`grep` deliberately stay native in THIS hook: selector reads
+// (`file.ts:50-200`, `:raw`, `:img?q=`) have no ctx_* equivalent. Guidance
+// (config.yml bashInterceptor, TOOL_FIX, rule) now routes plain project reads
+// to ctx_read and any-path/line-window reads to `rtk read`; blocking native
+// `read` outright was the riskiest part of the old hook — not restored.
 //
 // Fail-open by exemption, mirroring ctx_* capabilities (source-code tools
 // jailed to the project root): internal URI schemes (memory://, skill://,

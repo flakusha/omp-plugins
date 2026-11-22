@@ -814,7 +814,8 @@ describe("block reason evidence contract", () => {
     expect(reason).toContain(CHAIN_REASON);
     expect(reason).toContain("matched: `tail`");
     expect(reason).toContain("tail -30 build.log");
-    expect(reason).toContain("fix: `read` tool");
+    expect(reason).toContain("fix: project: `mcp__lean_ctx_ctx_read`");
+    expect(reason).toContain("rtk read --tail-lines");
     expect(reason).toContain(":-N");
   });
 
