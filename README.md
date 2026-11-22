@@ -140,10 +140,12 @@ lean-ctx covers `eval`/`edit`/`write`/`glob` natively via the
 `TOOL_FIX` to `mcp__lean_ctx_ctx_read`/`ctx_tree` for project-scoped paths and
 `rtk read`/`rtk ls` for any path (line windows, selectors, out-of-root).
 URLs go to `mcp__lean_ctx_ctx_url_read` (rendered text/PDF/YouTube) or
-`rtk wget -qO-` (raw HTML). Native `read` stays sanctioned for `:N-M`/`:-N`/
-`:raw` selectors and binary/document formats (PDF, images, archives, SQLite,
-video) — neither rtk nor lean-ctx decodes them. Other noisy command classes
-can redirect to an MCP tool with
+`rtk wget -qO-` (raw HTML). Binary/document formats have no rtk or lean-ctx
+decoder, but `rtk run` wraps local decoders: `rtk run file <path>`,
+`rtk run pdftotext <pdf> -`, `rtk run strings <bin>`, `rtk run identify <img>`
+— discover each decoder with `command -v`; absence means keep native `read`.
+Native `read` stays sanctioned for `:N-M`/`:-N`/`:raw` selectors and visual
+image decode. Other noisy command classes can redirect to an MCP tool with
 no code — `tool:` accepts any available tool name, MCP included. Documented
 template, **not** instantiated (the redirected model call re-issues the
 original command through lean-ctx's compressed shell):
