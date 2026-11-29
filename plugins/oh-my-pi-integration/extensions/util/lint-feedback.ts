@@ -3,8 +3,7 @@
 // Implements the Claude Code PostToolUse "enforcement layer" pattern: after a
 // successful edit/write of a TS file, run biome on that file and surface any
 // diagnostics in the tool result so the agent fixes them immediately instead
-// of discovering them at the next verify gate (shift-left; ties rule
-// strict-types-and-reuse / compact-single-responsibility-functions).
+// of discovering them at the next verify gate (shift-left).
 //
 // Pure helpers live here for unit tests; the wiring is in extensions/index.ts.
 // Best-effort by design: no biome on PATH or any failure → silent, the agent

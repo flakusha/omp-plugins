@@ -1,12 +1,12 @@
 /**
- * `/find-work` keyword tables, named regexes (named-tested-regexes rule:
- * anchored, tested), and tunable constants.
+ * `/find-work` keyword tables, anchored/tested named regexes, and tunable
+ * constants.
  */
 
 import type { LabelScheme, TicketKind } from "./types";
 
 // ---------------------------------------------------------------------------
-// Named keyword tables + regexes (named-tested-regexes rule: anchored, tested)
+// Named keyword tables + anchored, tested regexes
 // ---------------------------------------------------------------------------
 
 export const MODE_KEYWORDS = ["list", "table", "ask", "orchestrate"] as const;

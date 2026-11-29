@@ -9,7 +9,7 @@ project skill — all loadable into any omp profile.
 | Piece | Path | Loaded by omp via |
 |---|---|---|
 | Integration extension — engram memory auto-save + turn-start retrieval, receipt carriage, GPG/SSH/credential hard-stop guards, global `/receipt` `/verify` `/recall` `/find-work` `/finalize` `/bookkeep` `/giwt-worktree` `/giwt-wt` `/ticket` commands | `plugins/oh-my-pi-integration/extensions/index.ts` (+ `guards/`, `receipt/`, `commands/`) | `package.json` → `omp.extensions` |
-| Universal project rules — harness behavior, tool-routing discipline, strict review standards, docs-and-planning audit, parallel-safe tests, config merge precedence, safe-command guards | `plugins/oh-my-pi-integration/rules/` | `~/.omp/agent/rules/` **and** `~/.omp/rules/` (both; root-level is picked up directly by omp) |
+| Universal project rules — tool-call guards for command safety, config mutation, scratch paths and doc writes | `plugins/oh-my-pi-integration/rules/` | `~/.omp/agent/rules/` **and** `~/.omp/rules/` (both; root-level is picked up directly by omp) |
 | omp-specific universal agent rules (receipt contract) — one canonical document; each profile's `AGENTS.md` is an installer-managed symlink | `AGENTS.md` | `agent/AGENTS.md` + per-profile symlinks |
 | Agent config scaffold (no credentials) | `agent/config.yml` | `agent/config.yml` |
 
@@ -173,29 +173,29 @@ frontmatter:
 name: <filename-stem>
 description: "<one-line purpose>"
 condition: ["<regex-with-lookahead-AND-facets>"]
-scope: ["text", "thinking"]
+scope: ["tool:bash"]
 ---
-<imperative steering content>
+<tool-call guard content>
 ```
 
 ### Condition semantics — AND across facets
 
 The ttsr engine compiles each `condition:` array element into an independent
 RegExp and triggers when **any** one matches (OR). To express AND (all facets
-must co-appear in the assistant's stream), each rule's condition is a single
+must co-appear in the tool-call payload), each rule's condition is a single
 regex using lookahead chains:
 
 ```
 ^(?=[\s\S]*facet1)(?=[\s\S]*facet2)(?=[\s\S]*facet3)...
 ```
 
-This fires only when the assistant's streamed text/thinking contains all
-facets. A rule with a single facet is unchanged.
+This fires only when a tool-call payload contains all facets. A rule with a
+single facet is unchanged.
 
 **Always anchor the chain with `^`.** Without it the zero-width lookahead
 regex has no anchor, so on non-matching input `.test()` re-runs the greedy
 `[\s\S]*` scan at every stream position — O(n²) ReDoS (measured ~2.3 s across
-75 rules on an 8 KB non-match vs ~1.2 ms anchored). Anchoring is semantically
+the full rule set on an 8 KB non-match vs ~1.2 ms anchored). Anchoring is semantically
 identical: each facet's `[\s\S]*` already scans the whole stream from
 position 0. `scripts/check-regex-safety.ts` (wired into `bun run verify`)
 errors on any unanchored lookahead chain and on unbounded `.*`.
@@ -204,14 +204,12 @@ errors on any unanchored lookahead chain and on unbounded `.*`.
 
 | Scope | Fires on | Use for |
 |---|---|---|
-| `text` | assistant prose | reminders about approach, quality, conventions |
-| `thinking` | assistant internal reasoning | same as text, for thinking blocks |
 | `tool:bash` | bash tool-call composition | preventing specific commands or tool misuse |
+| `tool:mcp__lean_ctx_ctx_shell` / `tool:mcp__lean_ctx_ctx_execute` | lean-ctx shells | shell-command guards |
 | `tool:edit` / `tool:write` | edit/write tool calls | file-content rules |
 
-Rules about **preventing specific commands** (e.g. `git status` during
-implementation) should scope to `tool:bash` only — scoping to `text` causes
-them to fire during review/discussion where the commands are legitimate.
+Rules fire only on tool calls. Text and thinking streams are never intercepted:
+modern agents do not need per-turn injections to steer review or completion.
 
 ## Install
 

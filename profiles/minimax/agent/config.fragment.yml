@@ -48,5 +48,5 @@ display:
   showTokenUsage: true
   showTurnTime: true
   cacheMissMarker: true
-  hideToolActivity: false
+  toolActivity: detailed
 autocompleteMaxVisible: 20

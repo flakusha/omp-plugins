@@ -88,9 +88,7 @@ describe("check-no-console CLI", () => {
   test("passes on the real repo", async () => {
     const r = await runCli("check-no-console.ts");
     expect(r.code).toBe(0);
-    expect(r.stdout).toContain(
-      "==> no bare console.* in plugins (use-configured-loggers enforced)",
-    );
+    expect(r.stdout).toContain("==> no bare console.* in plugins");
     expect(r.stderr).toBe("");
   });
 
@@ -103,7 +101,7 @@ describe("check-no-console CLI", () => {
       const r = await runCli("check-no-console.ts", [], { root });
       expect(r.code).toBe(1);
       expect(r.stderr).toContain(
-        "ERROR: bare console.* found — use the application's configured logger (rule use-configured-loggers):",
+        "ERROR: bare console.* found — use the application's configured logger:",
       );
       expect(r.stderr).toContain(`console.debug("hi");`);
     } finally {

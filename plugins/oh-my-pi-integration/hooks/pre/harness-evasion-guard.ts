@@ -1,6 +1,6 @@
 // Harness-evasion guard (pre-hook).
 //
-// Stop-gap for rule `harness-tooling-discipline` part 3: agents may try to
+// Stop-gap for the harness-blocking discipline: agents may try to
 // escape harness tooling via forms interception/rewrite usually misses —
 // `command ls`, `builtin cat`, `bash -c "grep ..."`, or full paths like
 // `/usr/bin/find`. Bypassing the interception layer defeats the tooling

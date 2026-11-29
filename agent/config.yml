@@ -1,5 +1,5 @@
 symbolPreset: nerd
-setupVersion: 2
+setupVersion: 3
 modelRoles: {}
 defaultThinkingLevel: auto
 advisor:
@@ -28,7 +28,7 @@ edit:
   mode: hashline
 eval:
   # Both eval kernels disabled — computation goes through re-executable
-  # .tmp/ scripts executed via bash (see the harness-tooling-discipline rule).
+  # .tmp/ scripts executed via bash (see agent/APPEND_SYSTEM.md).
   # The lean-ctx-native-reroute pre-hook blocks residual eval calls with the
   # sanctioned workflow; harness-evasion-guard closes interpreter-inline
   # bypasses (`python -c`, `node -e`, heredoc-to-interpreter).
@@ -154,3 +154,5 @@ display:
   cacheMissMarker: true
 dev:
   autoqaConsent: granted
+update:
+  auto: false

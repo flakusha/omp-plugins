@@ -8,9 +8,10 @@
  * HEAVY spawns keep the resolved patterns. Fail-open: any resolution,
  * inference, or parse failure leaves the spawn untouched.
  *
- * 18.4.6's `BeforeSubagentSpawnEvent` carries no assignment text, so the
- * handler stashes `task`-tool input at `tool_call` time and consumes it FIFO
- * at spawn time (per agent name).
+ * 19.3.0's `before_subagent_spawn` event carries `parentToolCallId` and
+ * `itemIndex`, so task text is stashed at `tool_call` time and consumed by
+ * tool call + item position. Spawns without that linkage (eval/direct SDK)
+ * stay unrouted.
  *
  * Config (env):
  *   PI_LOAD_SPREAD_DISABLE=1      opt out entirely
@@ -46,44 +47,47 @@ export interface ClassifiableSpawn {
  * patterns here mean "inherited the parent's model", which is safe to reroute. */
 const MODEL_LESS_AGENTS: ReadonlySet<string> = new Set(["task"]);
 
-/** Task-tool input stashed at `tool_call` time, awaiting its spawn event. */
+/** Text stashed from one `tasks[]` entry. */
 export interface PendingSpawnText {
   assignment: string;
   solutionSpace?: string;
 }
 
-/** FIFO per agent name: parallel spawns dispatch tool_call before spawn. */
-const pendingSpawns = new Map<string, PendingSpawnText[]>();
+/** Task text keyed by tool call ID, indexed by the entry's `tasks[]` position. */
+const pendingSpawns = new Map<string, Array<PendingSpawnText | undefined>>();
 
-/** Stash one task entry; no-op for malformed or empty entries. */
-function stashTaskEntry(entry: unknown): void {
-  if (typeof entry !== "object" || entry === null) return;
+/** Extract one entry; blanks leave an index hole so later items stay aligned. */
+function stashTaskEntry(entry: unknown): PendingSpawnText | undefined {
+  if (typeof entry !== "object" || entry === null) return undefined;
   const record = entry as Record<string, unknown>;
   const assignment = typeof record.task === "string" ? record.task : "";
-  if (assignment.trim().length === 0) return;
-  const agent =
-    typeof record.agent === "string" && record.agent.trim().length > 0
-      ? record.agent.trim()
-      : "task";
+  if (assignment.trim().length === 0) return undefined;
   const solutionSpace = typeof record.solutionSpace === "string" ? record.solutionSpace : undefined;
-  const queue = pendingSpawns.get(agent) ?? [];
-  queue.push({ assignment, solutionSpace });
-  pendingSpawns.set(agent, queue);
+  return { assignment, solutionSpace };
 }
 
-/** Record a `task` tool call's per-task text for the next spawn of each agent. */
+/** Record a `task` tool call's entries for its later spawn events. */
 export function stashTaskInput(event: ToolCallEvent): void {
   if (event.toolName !== "task") return;
   const input = event.input as Record<string, unknown>;
   const tasks = Array.isArray(input.tasks) ? input.tasks : [];
-  for (const entry of tasks) stashTaskEntry(entry);
+  if (tasks.length === 0) return;
+  pendingSpawns.set(event.toolCallId, tasks.map(stashTaskEntry));
 }
 
-/** Consume the next stashed text for this agent, if any. */
-export function takePendingText(agent: string): PendingSpawnText | undefined {
-  const queue = pendingSpawns.get(agent);
-  const text = queue?.shift();
-  if (queue && queue.length === 0) pendingSpawns.delete(agent);
+/** Consume the entry addressed by a spawn's parent tool call and item index. */
+export function takePendingText(
+  toolCallId: string | undefined,
+  itemIndex: number | undefined,
+): PendingSpawnText | undefined {
+  if (toolCallId === undefined) return undefined;
+  const index = itemIndex ?? 0;
+  const entries = pendingSpawns.get(toolCallId);
+  const text = entries?.[index];
+  if (entries) {
+    entries[index] = undefined;
+    if (entries.every((entry) => entry === undefined)) pendingSpawns.delete(toolCallId);
+  }
   return text;
 }
 
@@ -170,7 +174,7 @@ export function registerLoadSpread(pi: ExtensionAPI): void {
     return undefined;
   });
   pi.on("before_subagent_spawn", async (event: BeforeSubagentSpawnEvent, ctx: ExtensionContext) => {
-    const text = takePendingText(event.agent);
+    const text = takePendingText(event.parentToolCallId, event.itemIndex);
     if (DISABLE() || !text || !shouldRouteSpawn(event)) return undefined;
     try {
       const verdict = await classifySpawn(

@@ -1,10 +1,9 @@
 #!/usr/bin/env bun
 
-// check-no-console.ts — enforce rule `use-configured-loggers`: no bare
-// console.* calls in shipped TS. Biome 2.5.8 dropped noConsoleLog, so this
-// repo-level gate stands in: console.log/debug/info/warn/error all bypass the
-// application's configured logger (no level/format/sink/redaction), which the
-// rule forbids.
+// check-no-console.ts — no bare console.* calls in shipped TS. Biome 2.5.8
+// dropped noConsoleLog, so this repo-level gate stands in:
+// console.log/debug/info/warn/error all bypass the application's configured
+// logger (no level/format/sink/redaction).
 // TS port of scripts/check-no-console.sh. Deliberate differences from the .sh:
 //   - skips `__tests__/` trees (unit tests never ship; the .sh scanned them);
 //   - skips symlinked directories (workspace node_modules links — `grep -r`
@@ -66,13 +65,11 @@ export async function main(): Promise<number> {
   const pluginsDir = join(REPO_ROOT, "plugins");
   const matches = existsSync(pluginsDir) ? scanPlugins(pluginsDir) : [];
   if (matches.length > 0) {
-    console.error(
-      "ERROR: bare console.* found — use the application's configured logger (rule use-configured-loggers):",
-    );
+    console.error("ERROR: bare console.* found — use the application's configured logger:");
     for (const m of matches) console.error(`${m.path}:${m.line}:${m.text}`);
     return 1;
   }
-  console.log("==> no bare console.* in plugins (use-configured-loggers enforced)");
+  console.log("==> no bare console.* in plugins");
   return 0;
 }
 

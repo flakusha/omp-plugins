@@ -34,23 +34,29 @@ describe("load-spread", () => {
     expect(shouldRouteSpawn(explicit)).toBe(false);
   });
 
-  test("stashTaskInput queues per-agent FIFO text for the next spawn", () => {
-    const call = (input: Record<string, unknown>): ToolCallEvent => ({
+  test("stashTaskInput maps text by tool call and item index, not FIFO", () => {
+    const call = (toolCallId: string, input: Record<string, unknown>): ToolCallEvent => ({
       type: "tool_call",
-      toolCallId: "t1",
+      toolCallId,
       toolName: "task",
       input,
     });
-    stashTaskInput(call({ tasks: [{ task: "first", agent: "scout" }] }));
-    stashTaskInput(call({ tasks: [{ task: "second", agent: "scout", solutionSpace: "open" }] }));
-    stashTaskInput(call({ tasks: [{ task: "default-agent job" }, { task: "   " }] }));
-    stashTaskInput(call({}));
-    stashTaskInput({ type: "tool_call", toolCallId: "t2", toolName: "bash", input: {} });
-    expect(takePendingText("scout")).toEqual({ assignment: "first" });
-    expect(takePendingText("scout")).toEqual({ assignment: "second", solutionSpace: "open" });
-    expect(takePendingText("scout")).toBeUndefined();
-    expect(takePendingText("task")).toEqual({ assignment: "default-agent job" });
-    expect(takePendingText("task")).toBeUndefined();
+    stashTaskInput(
+      call("t1", {
+        tasks: [{ task: "first" }, { task: "   " }, { task: "third", solutionSpace: "open" }],
+      }),
+    );
+    stashTaskInput(call("t2", { tasks: [{ task: "other call" }] }));
+    stashTaskInput(call("t3", {}));
+    stashTaskInput({ type: "tool_call", toolCallId: "t4", toolName: "bash", input: {} });
+    // Out-of-order spawns still resolve their own entry.
+    expect(takePendingText("t1", 2)).toEqual({ assignment: "third", solutionSpace: "open" });
+    expect(takePendingText("t1", 0)).toEqual({ assignment: "first" });
+    expect(takePendingText("t1", 1)).toBeUndefined();
+    expect(takePendingText("t1", 2)).toBeUndefined();
+    expect(takePendingText("t2", 0)).toEqual({ assignment: "other call" });
+    expect(takePendingText("missing", 0)).toBeUndefined();
+    expect(takePendingText(undefined, 0)).toBeUndefined();
   });
 
   test("parseVerdict accepts only an affirmative light first token", () => {

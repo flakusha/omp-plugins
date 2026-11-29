@@ -2,7 +2,7 @@
 name: repo-tooling-scoped-usage
 description: "Discover and use the repository's scoped tooling (package.json scripts, Makefile, justfile, hooks, CI) instead of ad-hoc or unscoped commands; run the repo's pre-commit and post-changes gates"
 condition: ["node_modules/\\.bin/|bun exec|npx [a-z-]+ ", "skipping (?:lint|tests?|typecheck|format|verify)|without running (?:lint|tests?|typecheck|verify)", "I'll just run", "run (?:tsc|eslint|biome|prettier|vitest|jest|pytest|cargo test|go test) ", "no (?:tests?|lint|verify) (?:exist|found)", "make (?:test|lint|check)"]
-scope: ["tool:bash", "text"]
+scope: ["tool:bash"]
 ---
 
 Before ANY tooling, discover the repo's command surface: `package.json` scripts, `Makefile`/`justfile`/`Taskfile`, hook configs, CI workflows — the canonical scoped invocations. Read them; don't guess.

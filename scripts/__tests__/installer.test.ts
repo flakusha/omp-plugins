@@ -58,19 +58,19 @@ describe("parseManifest / serializeManifest", () => {
   test("round-trips file and dir entries sorted by rel path", () => {
     const text = [
       `F ${SHA_A} agent/AGENTS.md`,
-      `F ${SHA_B} .omp/rules/boundary-value-handling.md`,
+      `F ${SHA_B} .omp/rules/example.md`,
       "D - plugins/node_modules/oh-my-pi-integration",
       "",
     ].join("\n");
     const manifest = parseManifest(text);
     expect(manifest.size).toBe(3);
     expect(manifest.get("agent/AGENTS.md")).toBe(SHA_A);
-    expect(manifest.get(".omp/rules/boundary-value-handling.md")).toBe(SHA_B);
+    expect(manifest.get(".omp/rules/example.md")).toBe(SHA_B);
     expect(manifest.get("plugins/node_modules/oh-my-pi-integration")).toBe("dir");
 
     const out = serializeManifest(manifest);
     expect(out.split("\n").filter((line) => line.length > 0)).toEqual([
-      `F ${SHA_B} .omp/rules/boundary-value-handling.md`,
+      `F ${SHA_B} .omp/rules/example.md`,
       `F ${SHA_A} agent/AGENTS.md`,
       "D - plugins/node_modules/oh-my-pi-integration",
     ]);
@@ -287,7 +287,7 @@ describe("fix regressions at runInstall level", () => {
     // Missing home never created as a side effect; the rest still installs.
     expect(existsSync(join(t, ".omp", "profiles"))).toBe(false);
     expect(readFileSync(join(t, ".omp", "agent", "config.yml"), "utf8")).toContain(
-      "setupVersion: 2",
+      "setupVersion: 3",
     );
   });
 
@@ -296,7 +296,7 @@ describe("fix regressions at runInstall level", () => {
     const glmAgent = seedProfileHome(t, "glm");
     const rc = await runInstall(["--target", t]);
     expect(rc).toBe(0);
-    expect(readFileSync(join(glmAgent, "config.yml"), "utf8")).toMatch(/setupVersion: 2/);
+    expect(readFileSync(join(glmAgent, "config.yml"), "utf8")).toMatch(/setupVersion: 3/);
     expect(readFileSync(join(glmAgent, "AGENTS.md"), "utf8").length).toBeGreaterThan(100);
     expect(readlinkSync(join(glmAgent, "rules"))).toBe("../../../agent/rules");
   });

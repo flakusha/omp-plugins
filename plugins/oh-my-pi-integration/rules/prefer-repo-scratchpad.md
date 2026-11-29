@@ -2,7 +2,7 @@
 name: prefer-repo-scratchpad
 description: "For throwaway tests/experiments/scratch files, use a gitignored in-repository scratch dir (e.g. .tmp/, .scratch/) instead of /tmp — the repo's dependencies, toolchain, and env are already installed and in-scope, with none of the external-folder tooling or permission friction"
 condition: ["test[\\s\\S]{0,40}?in /tmp", "(?:run|create|mkdir|cd)[\\s\\S]{0,40}?/tmp/[\\s\\S]{0,40}?(?:test|experiment|scratch|fixture|try)", "(?:in|to|under) /tmp", "/tmp/[\\s\\S]{0,40}?(?:\\.tmp|scratch|sandbox)", "mktemp -d|mkdtemp"]
-scope: ["tool:bash", "text"]
+scope: ["tool:bash"]
 ---
 
 For throwaway tests/experiments, prefer a gitignored in-repo scratch dir (`.tmp/`, `.scratch/`, `.scratchpad/`, `.work/`) over `/tmp`:

@@ -324,17 +324,16 @@ After `install.ts` lays down the symlinks (Option 1) and the user runs
 3. Launch `omp --profile minimax --print "ping"` (or `omp --profile minimax -p "ping"`).
 4. Check the session log at `~/.omp/profiles/minimax/logs/omp.<date>.<pid>.log`.
 5. Confirm the first ~200 lines include:
-   - `TTSR rule registered  harness-tooling-discipline`
-   - `TTSR rule registered  harness-use-readonly-mcp`
-   - `TTSR rule registered  no-tool-rerouting-admonitions`
-   - `TTSR rule registered  no-unsourced-framework-claims`
-   - and at least 30+ more user-authored rules
+   - `TTSR rule registered  git-config-blocklist`
+   - `TTSR rule registered  no-git-state-investigation`
+   - `TTSR rule registered  shell-inline-env-blocklist`
+   - `TTSR rule registered  plan-docs-cross-staleness`
+   - the remaining tool-scoped user-authored rules
 6. Confirm `compaction.thresholdTokens: 200000` (the minimax profile's
    override) still appears in the log.
-7. Send a tool call that should trigger a TTSR match (e.g. write text
-   containing "review" + "changes" + "audit") and confirm
-   `TTSR condition matched  ruleName:strict-review-standards` appears
-   in the log.
+7. Issue a guarded tool call (e.g. `git status` or `git config --global
+   user.name x`) and confirm the matching `TTSR condition matched` entry
+   appears in the log.
 
 If steps 5-7 still fail after symlinks are in place, the loader bug
 has not yet been fixed in the local omp install and the symlink
