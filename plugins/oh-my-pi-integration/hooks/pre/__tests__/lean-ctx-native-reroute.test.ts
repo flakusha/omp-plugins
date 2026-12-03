@@ -10,6 +10,7 @@ import defaultHook, {
   GLOB_REASON,
   globBlockReason,
   leanCtxPathRevision,
+  SSH_EDIT_REASON,
   SSH_WRITE_REASON,
   WRITE_OUTSIDE_REASON,
   WRITE_REASON,
@@ -61,6 +62,36 @@ describe("editBlockReason", () => {
     expect(editBlockReason(join(tmpdir(), "outside.txt"))).toBeUndefined();
     expect(editBlockReason("memory://abc")).toBeUndefined();
     expect(editBlockReason(join(INSIDE_ROOT, "logo.png"))).toBeUndefined();
+  });
+
+  test("blocks ssh:// edit targets before the internal-scheme exemption", () => {
+    expect(editBlockReason("ssh://host/etc/hosts")).toEqual({
+      block: true,
+      reason: SSH_EDIT_REASON,
+    });
+    expect(editBlockReason("SSH://host/tmp/x")).toEqual({ block: true, reason: SSH_EDIT_REASON });
+  });
+
+  test("blocks text formats removed from the shared edit exemption list", () => {
+    for (const name of ["logo.svg", "notebook.ipynb", "data.db"]) {
+      expect(editBlockReason(join(INSIDE_ROOT, name))).toEqual({
+        block: true,
+        reason: EDIT_REASON,
+      });
+    }
+    // other tools keep the binary/document exemption
+    expect(writeBlockReason(join(INSIDE_ROOT, "logo.svg"))).toBeUndefined();
+    expect(globBlockReason(join(INSIDE_ROOT, "logo.svg"))).toBeUndefined();
+  });
+
+  test("allows partial edits of in-root .tmp scratch files", () => {
+    expect(editBlockReason(join(INSIDE_ROOT, ".tmp", "x.txt"))).toBeUndefined();
+    expect(editBlockReason(join(INSIDE_ROOT, "pkg", ".tmp", "x.txt"))).toBeUndefined();
+    expect(editBlockReason(join(INSIDE_ROOT, ".tmp", "x.svg"))).toBeUndefined();
+    expect(editBlockReason(join(INSIDE_ROOT, ".tmp", "..", "x.txt"))).toEqual({
+      block: true,
+      reason: EDIT_REASON,
+    });
   });
 
   test("blocks .git/config outright (repo identity is canonical, not rerouted)", () => {
@@ -153,48 +184,58 @@ describe("default hook wiring", () => {
     (defaultHook as unknown as (pi: FakeHooks) => void)(hooks);
     const handler = hooks.handler;
     if (!handler) throw new Error("hook handler not registered");
+    const call = (toolName: string, input: Record<string, unknown>, cwd = INSIDE_ROOT) =>
+      handler({ toolName, input }, { cwd });
 
-    expect(handler({ toolName: "glob", input: { path: "src" } })).toEqual({
-      block: true,
-      reason: GLOB_REASON,
-    });
-    expect(handler({ toolName: "glob", input: {} })).toEqual({
-      block: true,
-      reason: GLOB_REASON,
-    });
-    expect(handler({ toolName: "edit", input: { path: INSIDE_FILE } })).toEqual({
-      block: true,
-      reason: EDIT_REASON,
-    });
-    expect(handler({ toolName: "edit", input: {} })).toEqual({
-      block: true,
-      reason: EDIT_REASON,
-    });
-    expect(handler({ toolName: "write", input: { path: INSIDE_FILE } })).toEqual({
-      block: true,
-      reason: WRITE_REASON,
-    });
-    expect(
-      handler({ toolName: "write", input: { path: join(INSIDE_ROOT, ".tmp", "x.txt") } }),
-    ).toBeUndefined();
-    expect(handler({ toolName: "eval", input: { language: "py" } })).toEqual({
-      block: true,
-      reason: EVAL_REASON,
-    });
-    expect(handler({ toolName: "eval", input: {} })).toEqual({
-      block: true,
-      reason: EVAL_REASON,
-    });
+    expect(call("glob", { path: "src" })).toEqual({ block: true, reason: GLOB_REASON });
+    expect(call("glob", {})).toEqual({ block: true, reason: GLOB_REASON });
+    expect(call("edit", { path: INSIDE_FILE })).toEqual({ block: true, reason: EDIT_REASON });
+    expect(call("edit", {})).toEqual({ block: true, reason: EDIT_REASON });
+    expect(call("write", { path: INSIDE_FILE })).toEqual({ block: true, reason: WRITE_REASON });
+    expect(call("write", { path: join(INSIDE_ROOT, ".tmp", "x.txt") })).toBeUndefined();
+    expect(call("eval", { language: "py" })).toEqual({ block: true, reason: EVAL_REASON });
+    expect(call("eval", {})).toEqual({ block: true, reason: EVAL_REASON });
     // xd:// device dispatch and local:// plan artifacts stay sanctioned
-    expect(handler({ toolName: "write", input: { path: "xd://security_scan" } })).toBeUndefined();
-    expect(handler({ toolName: "write", input: { path: "local://plan.md" } })).toBeUndefined();
+    expect(call("write", { path: "xd://security_scan" })).toBeUndefined();
+    expect(call("write", { path: "local://plan.md" })).toBeUndefined();
 
     // read/grep are out of the hook's scope (native stays sanctioned);
     // unrelated tools pass through untouched
-    expect(handler({ toolName: "read", input: { path: INSIDE_FILE } })).toBeUndefined();
-    expect(handler({ toolName: "grep", input: { path: "src" } })).toBeUndefined();
-    expect(handler({ toolName: "bash", input: { command: "ls" } })).toBeUndefined();
-    expect(handler({ toolName: "read", input: {} })).toBeUndefined();
+    expect(call("read", { path: INSIDE_FILE })).toBeUndefined();
+    expect(call("grep", { path: "src" })).toBeUndefined();
+    expect(call("bash", { command: "ls" })).toBeUndefined();
+    expect(call("read", {})).toBeUndefined();
+  });
+
+  test("uses ctx.cwd as the root after a worktree cwd change", () => {
+    const dir = mkdtempSync(join(INSIDE_ROOT, ".tmp", "lean-ctx-reroute-cwd-"));
+    tempDirs.push(dir);
+    const hooks = new FakeHooks();
+    (defaultHook as unknown as (pi: FakeHooks) => void)(hooks);
+    const handler = hooks.handler;
+    if (!handler) throw new Error("hook handler not registered");
+
+    // Same absolute path: in-root under the session cwd, outside-root after a /wt move.
+    expect(
+      handler({ toolName: "edit", input: { path: INSIDE_FILE } }, { cwd: INSIDE_ROOT }),
+    ).toEqual({
+      block: true,
+      reason: EDIT_REASON,
+    });
+    expect(
+      handler({ toolName: "edit", input: { path: INSIDE_FILE } }, { cwd: dir }),
+    ).toBeUndefined();
+    expect(handler({ toolName: "write", input: { path: INSIDE_FILE } }, { cwd: dir })).toEqual({
+      block: true,
+      reason: WRITE_OUTSIDE_REASON,
+    });
+    expect(
+      handler({ toolName: "edit", input: { path: join(dir, ".tmp", "x.txt") } }, { cwd: dir }),
+    ).toBeUndefined();
+    // relative paths and ctx_patch revisions follow ctx.cwd too
+    expect(
+      handler({ toolName: "mcp__lean_ctx_ctx_read", input: { path: "src/a.ts" } }, { cwd: dir }),
+    ).toEqual({ input: { path: join(dir, "src/a.ts") } });
   });
 });
 
@@ -265,7 +306,12 @@ describe("leanCtxPathRevision", () => {
 });
 
 class FakeHooks {
-  handler: ((event: { toolName: string; input: Record<string, unknown> }) => unknown) | undefined;
+  handler:
+    | ((
+        event: { toolName: string; input: Record<string, unknown> },
+        ctx: { cwd: string },
+      ) => unknown)
+    | undefined;
   on(_event: string, handler: typeof FakeHooks.prototype.handler): void {
     this.handler = handler;
   }

@@ -10,12 +10,12 @@ theme:
   dark: dark-equinox
   light: light
 modelRoles:
-  default: zai/glm-5.3
+  default: zai/glm-5.4:low
   tiny: zai/glm-5.3-flash:off
   smol: zai/glm-5.3-flash:low
   slow: zai/glm-5.3:high
-  advisor: zai/glm-5.3:off
-  plan: zai/glm-5.3:high
+  advisor: zai/glm-5.3-flash:off
+  plan: zai/glm-5.4:high
   commit: zai/glm-5.3-flash:off
   memory: "local/lfm2-1.2b,zai/glm-5.3-flash:off"
   judge: zai/glm-5.3-flash:off

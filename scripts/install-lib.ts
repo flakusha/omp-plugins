@@ -109,6 +109,7 @@ export const HELP_TEXT = `# install.ts — Install the oh-my-pi integration bund
 #   TARGET/.omp/agent/hooks/pre/lean-ctx-native-reroute.ts
 #   TARGET/.omp/agent/hooks/pre/harness-evasion-guard.ts
 #   TARGET/.omp/agent/rules/*.md                       universal project rules (agent-scoped)
+#   TARGET/.omp/rules/*.md                             same rules mirrored at the omp root (legacy discovery path).
 #   TARGET/.omp/profiles/<name>/agent/config.yml      per-profile config: assembled from
 #                                                  agent/config.yml (base) deep-merged with
 #                                                  profiles/<name>/agent/config.fragment.yml,
@@ -122,6 +123,7 @@ export const HELP_TEXT = `# install.ts — Install the oh-my-pi integration bund
 #                                                  symlinks back to ../<x> of the default agent runtime,
 #                                                  so every profile sees the canonical content without
 #                                                  duplication or drift. See PROFILE-LOADER-RESOLUTION.md.
+#   Profile payloads apply only when TARGET/.omp/profiles/<name>/agent already exists; the installer never creates a profile home.
 #   TARGET/.omp/plugins/node_modules/oh-my-pi-integration/   plugin package
 #   TARGET/.omp/plugins/omp-plugins.lock.json                enablement state
 #   TARGET/.omp/plugins/oh-my-pi-integration.manifest        ownership ledger

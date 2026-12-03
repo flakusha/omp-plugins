@@ -12,9 +12,6 @@
   "workspaces": [
     "plugins/*"
   ],
-  "dependencies": {
-    "giwt": "file:../giwt"
-  },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
     "@oh-my-pi/pi-ai": "19.3.0",

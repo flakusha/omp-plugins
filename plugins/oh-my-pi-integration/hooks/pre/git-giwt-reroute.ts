@@ -45,7 +45,7 @@
 //     (rtk wrapper dropped — giwt output is already compact); everything else
 //     stays `rtk …`. Segments already headed by `giwt`/`rtk`/`omp` without a
 //     git op are untouched (idempotence).
-//   - Everything is gated on giwt being available for the cwd (config found by
+//   - Everything is gated on the giwt CLI being on PATH and a giwt repo for the cwd (config found by
 //     walking up from cwd until a `giwt.toml`/`.giwt.toml`/`.tmp/giwt` root
 //     resolves with an existing `tree/` container — `resolveGiwtConfig` alone
 //     resolves from cwd only, which is wrong inside `tree/<name>` worktrees).
@@ -58,6 +58,7 @@ import { existsSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
 import { resolveGiwtConfig } from "../../extensions/util/giwt-resolve";
+import { giwtOnPath } from "../../extensions/util/giwt-resolve-env";
 import {
   splitCommandSegments,
   stripChainPrefix,
@@ -144,7 +145,8 @@ const RTK_HEAD_RE = /^rtk\s+/;
 const GIT_HEAD_RE = /^git(?:\s|$)/;
 
 /** Walk from cwd upward to the nearest giwt root whose tree container exists. */
-export function resolveGiwtRerouteContext(cwd: string): GiwtRerouteContext {
+export function resolveGiwtRerouteContext(cwd: string, pathEnv?: string): GiwtRerouteContext {
+  if (!giwtOnPath(pathEnv)) return { available: false, treeDir: null, inWorktree: false };
   const target = resolve(cwd);
   let dir = target;
   for (;;) {
@@ -340,6 +342,7 @@ export function giwtRerouteForCommand(
 /** Bash tool-call body: resolve context, reroute, map to the result shape. */
 function rerouteBashToolCall(
   input: Record<string, unknown>,
+  cwd: string,
 ):
   | { input: { command: unknown } }
   | { additionalContext: string }
@@ -347,7 +350,7 @@ function rerouteBashToolCall(
   | undefined {
   const command = input.command;
   if (typeof command !== "string" || command.trim() === "") return undefined;
-  const ctx = resolveGiwtRerouteContext(process.cwd());
+  const ctx = resolveGiwtRerouteContext(cwd);
   if (!ctx.available) return undefined;
   const reroute = giwtRerouteForCommand(command, ctx);
   if (!reroute) return undefined;
@@ -367,10 +370,10 @@ function rerouteBashToolCall(
  * `undefined` to pass through. Never throws.
  */
 export default function (pi: HookAPI): void {
-  pi.on("tool_call", (event) => {
+  pi.on("tool_call", (event, ctx) => {
     try {
       if (event.toolName !== "bash") return undefined;
-      return rerouteBashToolCall(event.input);
+      return rerouteBashToolCall(event.input, ctx.cwd);
     } catch {
       // Fail-open: the command runs as issued; interceptor + guard still apply.
       return undefined;

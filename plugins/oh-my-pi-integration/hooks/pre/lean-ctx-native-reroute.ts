@@ -44,6 +44,8 @@ const INTERNAL_SCHEME_RE =
   /^(memory|skill|rule|agent|history|artifact|local|mcp|issue|pr|omp|ssh|xd):/i;
 const EXEMPT_EXT_RE =
   /\.(png|jpe?g|gif|svg|webp|bmp|ico|pdf|docx?|xlsx?|pptx?|ipynb|zip|tar(\.gz)?|tgz|jar|war|ear|apk|db3?|sqlite3?)(:[^/]*)?$/i;
+// Text-editable formats that must not bypass the edit reroute via the shared exemption list.
+const EDIT_BLOCKED_EXT_RE = /\.(svg|ipynb|db3?)(:[^/]*)?$/i;
 
 // Harness /worktree and /wt change the session cwd, but the lean-ctx MCP server
 // keeps the cwd it had at startup. Make every ctx_* path absolute against the
@@ -104,8 +106,9 @@ function isExempt(path: string): boolean {
   return false;
 }
 
-function isOutsideRoot(path: string): boolean {
-  const rel = relative(process.cwd(), resolve(path));
+// Hooks receive the live ctx.cwd; direct callers default to process.cwd().
+function isOutsideRoot(path: string, cwd: string): boolean {
+  const rel = relative(cwd, resolve(cwd, path));
   return rel !== "" && (rel.startsWith("..") || isAbsolute(rel));
 }
 
@@ -119,11 +122,15 @@ export const EDIT_REASON =
   "insert_after, delete, replace_unique, replace_symbol, replace_all, create.\n" +
   'fix: one `mcp__lean_ctx_ctx_read` {"path": "<file>", "mode": "anchored"}, then one ' +
   '`mcp__lean_ctx_ctx_patch` {"path": "<file>", "op": "replace_unique", "old_text": …, "new_text": …}; ' +
+  "if `ctx_patch` is not mounted, call `mcp__lean_ctx_ctx_call` " +
+  '{"name":"ctx_patch","arguments":{...}} (or `write` that JSON to `xd://mcp__lean_ctx_ctx_call`). ' +
   "re-anchor on drift instead of retrying.";
 export const WRITE_REASON =
   "Use `mcp__lean_ctx_ctx_patch` (op: `create`) instead of `write` — anchored, hash-validated creation. " +
   "Throwaway files belong in an in-root `.tmp/` scratch dir, where native `write` is allowed.\n" +
   'fix: `mcp__lean_ctx_ctx_patch` {"path": "<file>", "op": "create", "new_text": …}; ' +
+  "if `ctx_patch` is not mounted, call `mcp__lean_ctx_ctx_call` " +
+  '{"name":"ctx_patch","arguments":{...}} (or `write` that JSON to `xd://mcp__lean_ctx_ctx_call`). ' +
   "scratch: native `write` into `./.tmp/<name>`.";
 export const WRITE_OUTSIDE_REASON =
   "Native `write` is allowed only for in-root `.tmp/` scratch files. For files outside the project root " +
@@ -132,52 +139,71 @@ export const WRITE_OUTSIDE_REASON =
 export const SSH_WRITE_REASON =
   "`write` does not reach `ssh://` targets — remote writes are outside the in-repo write policy. " +
   "Remote changes need explicit user authorization (ask) or the project installer.";
+export const SSH_EDIT_REASON =
+  "`edit` does not reach `ssh://` targets — remote edits are outside the in-repo edit policy. " +
+  "Remote changes need explicit user authorization (ask) or the project installer.";
 export const EVAL_REASON =
   "The `eval` tool is disabled on this profile (config.yml `eval.py`/`eval.js` = false). For computation, " +
   "write a re-executable script under `.tmp/` with `write` (allowed there) and run it via bash: " +
   "`python .tmp/x.py` or `bun .tmp/x.ts`.";
 
-export function globBlockReason(path: string): { block: true; reason: string } | undefined {
-  if (path && (isExempt(path) || isOutsideRoot(path))) return undefined;
+export function globBlockReason(
+  path: string,
+  cwd: string = process.cwd(),
+): { block: true; reason: string } | undefined {
+  if (path && (isExempt(path) || isOutsideRoot(path, cwd))) return undefined;
   return { block: true, reason: GLOB_REASON };
 }
 
-export function editBlockReason(path: string): { block: true; reason: string } | undefined {
-  if (path && isGitMetaConfigPath(resolve(path))) {
+export function editBlockReason(
+  path: string,
+  cwd: string = process.cwd(),
+): { block: true; reason: string } | undefined {
+  if (path && isGitMetaConfigPath(resolve(cwd, path))) {
     return { block: true, reason: GIT_META_WRITE_REASON };
   }
-  if (path && (isExempt(path) || isOutsideRoot(path))) return undefined;
+  // ssh is an internal scheme for reads, but edits must not bypass the write policy.
+  if (path && /^ssh:/i.test(path)) return { block: true, reason: SSH_EDIT_REASON };
+  // .tmp scratch files are owned by the native write/edit pair (see TMP_WRITE_BLOCK_REASON).
+  if (path && isUnderTmpDir(path, cwd)) return undefined;
+  if (path && EDIT_BLOCKED_EXT_RE.test(path)) return { block: true, reason: EDIT_REASON };
+  if (path && (isExempt(path) || isOutsideRoot(path, cwd))) return undefined;
   return { block: true, reason: EDIT_REASON };
 }
 
-function isUnderTmpDir(path: string): boolean {
-  const rel = relative(process.cwd(), resolve(path));
+function isUnderTmpDir(path: string, cwd: string): boolean {
+  const rel = relative(cwd, resolve(cwd, path));
   if (!rel || rel.startsWith("..") || isAbsolute(rel)) return false;
   return rel.split(/[\\/]/).includes(".tmp");
 }
 
-export function writeBlockReason(path: string): { block: true; reason: string } | undefined {
+export function writeBlockReason(
+  path: string,
+  cwd: string = process.cwd(),
+): { block: true; reason: string } | undefined {
   if (!path) return undefined;
   if (/^ssh:/i.test(path)) return { block: true, reason: SSH_WRITE_REASON };
-  if (isGitMetaConfigPath(resolve(path))) return { block: true, reason: GIT_META_WRITE_REASON };
+  if (isGitMetaConfigPath(resolve(cwd, path)))
+    return { block: true, reason: GIT_META_WRITE_REASON };
   if (isExempt(path)) return undefined;
-  if (isUnderTmpDir(path)) return undefined;
+  if (isUnderTmpDir(path, cwd)) return undefined;
   return {
     block: true,
-    reason: isOutsideRoot(path) ? WRITE_OUTSIDE_REASON : WRITE_REASON,
+    reason: isOutsideRoot(path, cwd) ? WRITE_OUTSIDE_REASON : WRITE_REASON,
   };
 }
 
 export default function (pi: HookAPI): void {
-  pi.on("tool_call", (event) => {
+  pi.on("tool_call", (event, ctx) => {
     const { toolName, input } = event;
-    if (toolName === "glob") return globBlockReason(input.path ? String(input.path) : "");
-    if (toolName === "edit") return editBlockReason(String(input.path ?? ""));
+    const cwd = ctx.cwd;
+    if (toolName === "glob") return globBlockReason(input.path ? String(input.path) : "", cwd);
+    if (toolName === "edit") return editBlockReason(String(input.path ?? ""), cwd);
     if (toolName === "write") {
-      const blocked = writeBlockReason(String(input.path ?? ""));
+      const blocked = writeBlockReason(String(input.path ?? ""), cwd);
       if (blocked) return blocked;
     }
     if (toolName === "eval") return { block: true, reason: EVAL_REASON };
-    return leanCtxPathRevision(toolName, input as Record<string, unknown>);
+    return leanCtxPathRevision(toolName, input as Record<string, unknown>, cwd);
   });
 }

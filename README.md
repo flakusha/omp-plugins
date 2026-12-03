@@ -91,11 +91,14 @@ plugin can be installed directly with `omp plugin install`.
   sanctioned workflow is a re-executable `.tmp/` script run via bash) and
   escalates in-root `edit`/`write`/`glob` to the lean-ctx MCP (`ctx_patch`
   anchored, hash-validated edits and creation; `ctx_glob` for globs). Native
-  `write` stays allowed for `.tmp/` scratch at any depth and is blocked
-  outside the project root and for `ssh://` targets. `read`/`grep`,
-  out-of-root paths, internal URIs (except `ssh://` writes),
-  and binary/document/archive paths keep the native tools — fail-open
-  exemptions, never a dead end.
+  `write` stays allowed for `.tmp/` scratch at any depth; other in-root writes
+  route to `ctx_patch`, and out-of-root writes are blocked with a sanctioned
+  alternative (installer step) — **except** binary/document/archive extensions
+  (`.svg`, `.ipynb`, `.db*`, …), which stay native for `write`/`glob` even
+  outside the root. `ssh://` writes and edits are blocked. `edit` is stricter
+  than `write`: it also blocks `.svg`/`.ipynb`/`.db*` in-root. `read`/`grep`,
+  out-of-root *reads* and internal URIs keep native tools (except `ssh://`
+  writes/edits) — reads fail open, never a read dead end.
 - **Compaction preservation** — on `session.compacting`, injects the
   in-flight mutation buffer into the compaction summary so no uncommitted work
   is lost across a compaction (`harness-evasion-guard` pre-hook additionally
@@ -103,11 +106,13 @@ plugin can be installed directly with `omp plugin install`.
 - **git → giwt reroute pre-hook** (`hooks/pre/git-giwt-reroute.ts`) —
   rewrites exact-argv `git` shapes to their `giwt` equivalents so the ledger,
   finalize gates, and GPG signing enforce the worktree lifecycle:
-  `git worktree list|remove <path>|prune` → `giwt list|remove|cleanup` (bare
-  forms only), `git merge <src>` / `git rebase <target>` → `giwt merge|rebase`
-  (only when the session cwd sits inside `tree/`), and a non-blocking nudge
-  toward `giwt new` / `giwt create` for `git worktree add` (the harness's own
-  `rewriteGitWorktreeAdd` still handles clone-first materialization).
+  `git worktree list` → `giwt list` and `git worktree prune` → `giwt cleanup`
+  (bare forms only). `git worktree remove <path>` passes through as plain git:
+  `giwt remove` takes a **branch** name, so use `giwt remove <branch>` for the
+  ledger-aware removal. `git worktree add` gets a non-blocking nudge toward
+  `giwt new` / `giwt create` (the harness's own `rewriteGitWorktreeAdd` still
+  handles clone-first materialization). `git merge`/`git rebase` are not
+  rewritten (`hooks/pre/git-giwt-reroute.ts:18-21`).
   `rtk git <op>` is classified too. `git commit <args>` → `giwt git commit <args>`
   (clean argv only) — and a `git commit` reach in ANY other shape (wrappers,
   `git -C`/`git -c key=val`, shell-string payloads, expansions in the message,
@@ -117,8 +122,10 @@ plugin can be installed directly with `omp plugin install`.
   reset, clean, `branch -D`, and all
   recovery/interactive forms — the `bashInterceptor` ask-gates and
   `harness-evasion-guard` stay authoritative. Repos without a resolvable giwt
-  root keep today's behavior; the hook fails open everywhere except the
-  commit-reach block.
+  root **and the `giwt` CLI on `PATH`** keep today's behavior: the hook fails
+  open, including the commit-reach block. The repo no longer pins `giwt` as a
+  dependency, so a fresh clone must install/expose it on `PATH` for any of
+  these reroutes or commit blocking to apply.
 
 #### rtk + lean-ctx bash surface
 

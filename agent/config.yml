@@ -39,6 +39,9 @@ read:
   renderMarkdown: true
   toolResultPreview: true
 lsp:
+  # Deliberate live delta: LSP disabled for RAM budget (low gain, high usage).
+  # Keep this key on reinstall; re-enable only with explicit approval.
+  enabled: false
   # lazy autostart: proven more effective + memory-efficient than with-application-startup
   lazy: true
   formatOnWrite: false
@@ -94,22 +97,22 @@ bashInterceptor:
       message: "Use the `grep` tool instead of grep/rg (`{\"pattern\": \"…\", \"path\": \"…\"}`)."
     - pattern: ^\s*(find|fd|locate)\s+.*(-name|-iname|-type|--type|-glob)
       tool: glob
-      message: "Use the `glob` tool instead of find/fd (`{\"pattern\": \"…\"}`); directory listings: `mcp__lean_ctx_ctx_tree` (project) / `rtk ls` (any path)."
+      message: "Use `mcp__lean_ctx_ctx_glob` instead of find/fd (`{\"pattern\": \"…\", \"paths\": [\"<dir>\"]}`); if that tool is not mounted, `write` the same JSON to `xd://mcp__lean_ctx_ctx_glob`. Native `glob` is blocked in-root. Directory listings: `mcp__lean_ctx_ctx_tree` (project) / `rtk ls` (any path)."
     - pattern: ^\s*ls\s+
       tool: read
       message: "Project-scoped listing: `mcp__lean_ctx_ctx_tree` {\"path\": \"…\"}; any path: `rtk ls <dir>`; native `read` on the directory stays as fallback."
     - pattern: ^\s*sed\s+(-i|--in-place)
       tool: edit
-      message: "Use the `edit` tool instead of sed -i. It provides diff preview and fuzzy matching."
+      message: "Instead of `sed -i`: anchored read (`read {\"path\": \"<file>:N-M\"}` / `mcp__lean_ctx_ctx_read`) first, then patch via `mcp__lean_ctx_ctx_patch`; if not mounted, `mcp__lean_ctx_ctx_call {\"name\":\"ctx_patch\",\"arguments\":{...}}` (or `xd://mcp__lean_ctx_ctx_call`). Native `edit` is blocked in-root."
     - pattern: "^\\s*perl\\s+.*-[pn]?i"
       tool: edit
-      message: "Use the `edit` tool instead of perl -i. It provides diff preview and fuzzy matching."
+      message: "Instead of `perl -i`: anchored read (`read {\"path\": \"<file>:N-M\"}` / `mcp__lean_ctx_ctx_read`) first, then patch via `mcp__lean_ctx_ctx_patch`; if not mounted, `mcp__lean_ctx_ctx_call {\"name\":\"ctx_patch\",\"arguments\":{...}}` (or `xd://mcp__lean_ctx_ctx_call`). Native `edit` is blocked in-root."
     - pattern: ^\s*awk\s+.*-i\s+inplace
       tool: edit
-      message: "Use the `edit` tool instead of awk -i inplace. It provides diff preview and fuzzy matching."
+      message: "Instead of `awk -i inplace`: anchored read (`read {\"path\": \"<file>:N-M\"}` / `mcp__lean_ctx_ctx_read`) first, then patch via `mcp__lean_ctx_ctx_patch`; if not mounted, `mcp__lean_ctx_ctx_call {\"name\":\"ctx_patch\",\"arguments\":{...}}` (or `xd://mcp__lean_ctx_ctx_call`). Native `edit` is blocked in-root."
     - pattern: "^\\s*(echo|printf|cat\\s*<<)\\s+(?:(?:[^\"'>]|\"[^\"]*\"|'[^']*')|(?<!\\|)>{1,2}\\|?\\s*(?:\"/dev/(?:null|tty|stdout|stderr)\"|'/dev/(?:null|tty|stdout|stderr)'|/dev/(?:null|tty|stdout|stderr))(?:[\\s;&|]|$))*(?<!\\|)>{1,2}\\|?\\s*(?!(?:\"/dev/(?:null|tty|stdout|stderr)\"|'/dev/(?:null|tty|stdout|stderr)'|/dev/(?:null|tty|stdout|stderr))(?:[\\s;&|]|$))[$\\w./~\"'-]"
       tool: write
-      message: "Redirection writes: in-root `.tmp/` scratch via the `write` tool; in-repo project files via `ctx_patch` (lean-ctx, op `create`); targets outside the project root are blocked."
+      message: "Redirection writes: in-root `.tmp/` scratch via the `write` tool; new in-repo files via `ctx_patch` op `create`, existing files via anchored read + patch ops (`replace_unique`/`replace_lines`); targets outside the project root are blocked."
     - pattern: ^\s*nohup\s+|(?<!&)\&\s*$
       tool: hub
       message: "Use the `hub` tool (`op:\"start\"`) instead of nohup or background shell syntax so the process stays observable and managed."

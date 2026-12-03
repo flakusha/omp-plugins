@@ -8,12 +8,12 @@ theme:
   dark: dark-tundra
   light: light
 modelRoles:
-  default: minimax-code/MiniMax-M3.1-Flash
+  default: minimax-code/MiniMax-M3:low
   tiny: minimax-code/MiniMax-M2.7-highspeed:off
   advisor: minimax-code/MiniMax-M2.7-highspeed:low
-  smol: minimax-code/MiniMax-M3.1-Flash:off
-  slow: minimax-code/MiniMax-M3.1-Flash:high
-  plan: minimax-code/MiniMax-M3.1-Flash:high
+  smol: minimax-code/MiniMax-M3:low
+  slow: minimax-code/MiniMax-M3.1-Flash:medium
+  plan: minimax-code/MiniMax-M3:low
   commit: minimax-code/MiniMax-M2.7-highspeed:off
   memory: "local/lfm2-1.2b,minimax-code/MiniMax-M2.5-lightning:off"
   judge: minimax-code/MiniMax-M2.7-highspeed:low

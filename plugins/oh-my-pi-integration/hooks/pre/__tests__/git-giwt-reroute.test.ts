@@ -25,6 +25,25 @@ afterEach(() => {
   }
 });
 
+/** PATH fixture with (or without) a fake giwt executable — no local install needed. */
+function giwtPath(withCli: boolean): string {
+  const dir = mkdtempSync(join(process.cwd(), ".tmp", "giwt-reroute-bin-"));
+  tempDirs.push(dir);
+  if (withCli) writeFileSync(join(dir, "giwt"), "");
+  return dir;
+}
+
+function withPathEnv<T>(path: string, fn: () => T): T {
+  const original = process.env.PATH;
+  process.env.PATH = path;
+  try {
+    return fn();
+  } finally {
+    if (original === undefined) delete process.env.PATH;
+    else process.env.PATH = original;
+  }
+}
+
 function makeTempRoot(): string {
   const dir = mkdtempSync(join(tmpdir(), "giwt-reroute-"));
   tempDirs.push(dir);
@@ -59,12 +78,13 @@ const WORKTREE_CTX: GiwtRerouteContext = {
 describe("resolveGiwtRerouteContext", () => {
   test("finds the repo root and flags a tree/ worktree cwd", () => {
     const { root, worktree } = makeGiwtRoot();
-    const rootCtx = resolveGiwtRerouteContext(root);
+    const pathEnv = giwtPath(true);
+    const rootCtx = resolveGiwtRerouteContext(root, pathEnv);
     expect(rootCtx.available).toBe(true);
     expect(rootCtx.treeDir).toBe(join(root, "tree"));
     expect(rootCtx.inWorktree).toBe(false);
 
-    const wtCtx = resolveGiwtRerouteContext(worktree);
+    const wtCtx = resolveGiwtRerouteContext(worktree, pathEnv);
     expect(wtCtx.available).toBe(true);
     expect(wtCtx.inWorktree).toBe(true);
   });
@@ -73,14 +93,14 @@ describe("resolveGiwtRerouteContext", () => {
     const { root } = makeGiwtRoot();
     const other = join(root, "other");
     mkdirSync(other);
-    const ctx = resolveGiwtRerouteContext(other);
+    const ctx = resolveGiwtRerouteContext(other, giwtPath(true));
     expect(ctx.available).toBe(true);
     expect(ctx.inWorktree).toBe(false);
   });
 
   test("no giwt config anywhere → unavailable", () => {
     const dir = makeTempRoot();
-    expect(resolveGiwtRerouteContext(dir).available).toBe(false);
+    expect(resolveGiwtRerouteContext(dir, giwtPath(true)).available).toBe(false);
   });
 
   test("walks past a worktree checkout whose own tree/ is missing", () => {
@@ -92,7 +112,7 @@ describe("resolveGiwtRerouteContext", () => {
     const wt = join(root, "tree", "wt-b");
     mkdirSync(wt);
     writeFileSync(join(wt, "giwt.toml"), "");
-    const ctx = resolveGiwtRerouteContext(wt);
+    const ctx = resolveGiwtRerouteContext(wt, giwtPath(true));
     expect(ctx.available).toBe(true);
     expect(ctx.treeDir).toBe(join(root, "tree"));
     expect(ctx.inWorktree).toBe(true);
@@ -100,7 +120,12 @@ describe("resolveGiwtRerouteContext", () => {
 
   test("the repo checkout itself resolves available (regression: live repo)", () => {
     // This repo has giwt.toml + tree/ at its root; bun test runs from there.
-    expect(resolveGiwtRerouteContext(process.cwd()).available).toBe(true);
+    expect(resolveGiwtRerouteContext(process.cwd(), giwtPath(true)).available).toBe(true);
+  });
+
+  test("missing giwt CLI → unavailable even with config and tree/", () => {
+    const { root } = makeGiwtRoot();
+    expect(resolveGiwtRerouteContext(root, giwtPath(false))).toEqual(UNAVAILABLE);
   });
 });
 
@@ -386,16 +411,23 @@ describe("giwtRerouteForCommand — chains", () => {
 
 describe("default hook wiring", () => {
   class FakeHooks {
-    handler: ((event: { toolName: string; input: Record<string, unknown> }) => unknown) | undefined;
+    handler:
+      | ((
+          event: { toolName: string; input: Record<string, unknown> },
+          ctx: { cwd: string },
+        ) => unknown)
+      | undefined;
     on(_event: string, handler: typeof FakeHooks.prototype.handler): void {
       this.handler = handler;
     }
   }
 
-  function registerFake(): (event: {
-    toolName: string;
-    input: Record<string, unknown>;
-  }) => unknown {
+  function registerFake(
+    pathEnv = giwtPath(true),
+  ): (
+    event: { toolName: string; input: Record<string, unknown> },
+    ctx?: { cwd: string },
+  ) => unknown {
     const hooks = new FakeHooks();
     // The hook factory is typed against the harness HookAPI; the FakeHooks
     // shim is structurally the one-method surface the factory uses.
@@ -403,7 +435,7 @@ describe("default hook wiring", () => {
     factory(hooks);
     const handler = hooks.handler;
     if (!handler) throw new Error("hook handler not registered");
-    return handler;
+    return (event, ctx = { cwd: process.cwd() }) => withPathEnv(pathEnv, () => handler(event, ctx));
   }
 
   test("rewrites mapped bash commands and preserves other input fields", () => {
@@ -438,5 +470,32 @@ describe("default hook wiring", () => {
       handler({ toolName: "bash", input: { command: "git push origin main" } }),
     ).toBeUndefined();
     expect(handler({ toolName: "bash", input: {} })).toBeUndefined();
+  });
+
+  test("missing giwt CLI leaves bash commands untouched", () => {
+    const handler = registerFake(giwtPath(false));
+    expect(handler({ toolName: "bash", input: { command: "git worktree list" } })).toBeUndefined();
+    expect(
+      handler({ toolName: "bash", input: { command: "sudo git commit -m x" } }),
+    ).toBeUndefined();
+  });
+
+  test("uses ctx.cwd for the giwt root", () => {
+    const { root } = makeGiwtRoot();
+    const outside = mkdtempSync(join(tmpdir(), "giwt-reroute-outside-"));
+    tempDirs.push(outside);
+    const handler = registerFake();
+    expect(
+      handler({ toolName: "bash", input: { command: "git worktree list" } }, { cwd: root }),
+    ).toEqual({ input: { command: "giwt list" } });
+    expect(
+      handler({ toolName: "bash", input: { command: "git worktree list" } }, { cwd: outside }),
+    ).toBeUndefined();
+    expect(
+      handler({ toolName: "bash", input: { command: "sudo git commit -m x" } }, { cwd: root }),
+    ).toEqual({ block: true, reason: RAW_COMMIT_BLOCK });
+    expect(
+      handler({ toolName: "bash", input: { command: "sudo git commit -m x" } }, { cwd: outside }),
+    ).toBeUndefined();
   });
 });

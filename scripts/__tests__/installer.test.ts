@@ -590,7 +590,7 @@ describe("profile fragments (runInstall)", () => {
     const glm = parseYaml(
       readFileSync(join(t, ".omp", "profiles", "glm", "agent", "config.yml"), "utf8"),
     );
-    expect(glm.modelRoles.default).toBe("zai/glm-5.3");
+    expect(glm.modelRoles.default).toBe("zai/glm-5.4:low");
     expect(glm.providers.maxInFlightRequests.zai).toBe(20);
     expect(glm.providers.maxInFlightRequests.anthropic).toBe(1); // base key survives the union
     expect(glm.compaction).toEqual({ thresholdPercent: 75, thresholdTokens: 300000 });
@@ -600,7 +600,7 @@ describe("profile fragments (runInstall)", () => {
     const mm = parseYaml(
       readFileSync(join(t, ".omp", "profiles", "minimax", "agent", "config.yml"), "utf8"),
     );
-    expect(mm.modelRoles.default).toBe("minimax-code/MiniMax-M3.1-Flash");
+    expect(mm.modelRoles.default).toBe("minimax-code/MiniMax-M3:low");
     expect(mm.compaction.thresholdTokens).toBe(200000);
     expect(mm.bashInterceptor.enabled).toBe(true);
 
