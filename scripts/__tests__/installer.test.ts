@@ -600,7 +600,7 @@ describe("profile fragments (runInstall)", () => {
     const mm = parseYaml(
       readFileSync(join(t, ".omp", "profiles", "minimax", "agent", "config.yml"), "utf8"),
     );
-    expect(mm.modelRoles.default).toBe("minimax-code/MiniMax-M3:low");
+    expect(mm.modelRoles.default).toBe("minimax-code/MiniMax-M4:low");
     expect(mm.compaction.thresholdTokens).toBe(200000);
     expect(mm.bashInterceptor.enabled).toBe(true);
 

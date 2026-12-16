@@ -8,15 +8,15 @@ theme:
   dark: dark-tundra
   light: light
 modelRoles:
-  default: minimax-code/MiniMax-M3:low
-  tiny: minimax-code/MiniMax-M2.7-highspeed:off
-  advisor: minimax-code/MiniMax-M2.7-highspeed:low
-  smol: minimax-code/MiniMax-M3:low
-  slow: minimax-code/MiniMax-M3.1-Flash:medium
-  plan: minimax-code/MiniMax-M3:low
-  commit: minimax-code/MiniMax-M2.7-highspeed:off
+  default: minimax-code/MiniMax-M4:low
+  tiny: minimax-code/MiniMax-M3.1-Flash:off
+  advisor: minimax-code/MiniMax-M3.1-Flash:off
+  smol: minimax-code/MiniMax-M3.1-Flash:low
+  slow: minimax-code/MiniMax-M4:high
+  plan: minimax-code/MiniMax-M4:medium
+  commit: minimax-code/MiniMax-M3.1-Flash:low
   memory: "local/lfm2-1.2b,minimax-code/MiniMax-M2.5-lightning:off"
-  judge: minimax-code/MiniMax-M2.7-highspeed:low
+  judge: opencode-go/jev-1.13-free
   # vision: opencode-go/glm-5.3-flash
 # Unpinned on purpose:
 #   task — role-derived patterns feed the load-spread classifier; pinning would
@@ -28,11 +28,19 @@ modelRoles:
 # mechanical tier (provider-free lightning variant).
 task:
   agentModelOverrides:
-    sonic: minimax-code/MiniMax-M2.7-highspeed:low
+    sonic: minimax-code/MiniMax-M3.1-Flash:low
 ttsr:
   contextMode: discard
   interruptMode: tool-only
   repeatMode: once
+providers:
+  maxInFlightRequests:
+    opencode-go: 30
+    opencode-zen: 10
+    nvidia: 2
+    zai: 20
+    minimax-code: 20
+    atlas: 1
 compaction:
   thresholdPercent: 75
   thresholdTokens: 200000
