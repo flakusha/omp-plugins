@@ -28,14 +28,7 @@ import type { FindWorkArgs } from "./types";
  * max/page need a positive integer, source/priority take enum values,
  * fast/json are boolean toggles. */
 export type FindWorkFlagSlot =
-  | "search"
-  | "directive"
-  | "fast"
-  | "max"
-  | "page"
-  | "source"
-  | "priority"
-  | "json";
+  "search" | "directive" | "fast" | "max" | "page" | "source" | "priority" | "json";
 
 /** Value grammar a flag consumes; drives parse dispatch and the
  * pending-value completion vocabulary. "text": free text until the next
