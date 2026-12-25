@@ -115,7 +115,7 @@ function isOutsideRoot(path: string, cwd: string): boolean {
 export const GLOB_REASON =
   "Use `mcp__lean_ctx_ctx_glob` instead of `glob` — respects .gitignore and matches faster.\n" +
   'fix: call `mcp__lean_ctx_ctx_glob` with {"pattern": "<glob>", "paths": ["<dir>"]}; ' +
-  "if that tool is not mounted, `write` the same JSON to `xd://mcp__lean_ctx_ctx_glob`.";
+  "if that tool is not mounted, `write` the same JSON to `xd://mcp__lean_ctx_ctx_glob`; agents with neither (tool-restricted subagents) fall back to native `read` on the directory.";
 export const EDIT_REASON =
   "Use `mcp__lean_ctx_ctx_patch` instead of `edit` — anchored, hash-validated patches " +
   '(run `ctx_read` with mode="anchored" first). `ctx_patch` ops: set_line, replace_lines, ' +
@@ -124,14 +124,14 @@ export const EDIT_REASON =
   '`mcp__lean_ctx_ctx_patch` {"path": "<file>", "op": "replace_unique", "old_text": …, "new_text": …}; ' +
   "if `ctx_patch` is not mounted, call `mcp__lean_ctx_ctx_call` " +
   '{"name":"ctx_patch","arguments":{...}} (or `write` that JSON to `xd://mcp__lean_ctx_ctx_call`). ' +
-  "re-anchor on drift instead of retrying.";
+  "re-anchor on drift instead of retrying. If neither `ctx_patch` nor `ctx_call` is mounted and `xd://` writes are rejected, this agent cannot edit in-root files — stop and report to the parent instead of retrying bash workarounds.";
 export const WRITE_REASON =
   "Use `mcp__lean_ctx_ctx_patch` (op: `create`) instead of `write` — anchored, hash-validated creation. " +
   "Throwaway files belong in an in-root `.tmp/` scratch dir, where native `write` is allowed.\n" +
   'fix: `mcp__lean_ctx_ctx_patch` {"path": "<file>", "op": "create", "new_text": …}; ' +
   "if `ctx_patch` is not mounted, call `mcp__lean_ctx_ctx_call` " +
   '{"name":"ctx_patch","arguments":{...}} (or `write` that JSON to `xd://mcp__lean_ctx_ctx_call`). ' +
-  "scratch: native `write` into `./.tmp/<name>`.";
+  "scratch: native `write` into `./.tmp/<name>`. If neither `ctx_patch` nor `ctx_call` is mounted and `xd://` writes are rejected, this agent cannot create in-root files — stop and report to the parent instead of retrying bash workarounds.";
 export const WRITE_OUTSIDE_REASON =
   "Native `write` is allowed only for in-root `.tmp/` scratch files. For files outside the project root " +
   "use the native `bash` tool or the project installer.\n" +

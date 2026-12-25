@@ -97,19 +97,19 @@ bashInterceptor:
       message: "Use the `grep` tool instead of grep/rg (`{\"pattern\": \"…\", \"path\": \"…\"}`)."
     - pattern: ^\s*(find|fd|locate)\s+.*(-name|-iname|-type|--type|-glob)
       tool: glob
-      message: "Use `mcp__lean_ctx_ctx_glob` instead of find/fd (`{\"pattern\": \"…\", \"paths\": [\"<dir>\"]}`); if that tool is not mounted, `write` the same JSON to `xd://mcp__lean_ctx_ctx_glob`. Native `glob` is blocked in-root. Directory listings: `mcp__lean_ctx_ctx_tree` (project) / `rtk ls` (any path)."
+      message: "Use `mcp__lean_ctx_ctx_glob` instead of find/fd (`{\"pattern\": \"…\", \"paths\": [\"<dir>\"]}`); if that tool is not mounted, `write` the same JSON to `xd://mcp__lean_ctx_ctx_glob`. Native `glob` is blocked in-root. Directory listings: `mcp__lean_ctx_ctx_tree` (project) / `rtk ls` (any path); agents without a mounted ctx_* tool (tool-restricted subagents) use native `read` on the directory."
     - pattern: ^\s*ls\s+
       tool: read
       message: "Project-scoped listing: `mcp__lean_ctx_ctx_tree` {\"path\": \"…\"}; any path: `rtk ls <dir>`; native `read` on the directory stays as fallback."
     - pattern: ^\s*sed\s+(-i|--in-place)
       tool: edit
-      message: "Instead of `sed -i`: anchored read (`read {\"path\": \"<file>:N-M\"}` / `mcp__lean_ctx_ctx_read`) first, then patch via `mcp__lean_ctx_ctx_patch`; if not mounted, `mcp__lean_ctx_ctx_call {\"name\":\"ctx_patch\",\"arguments\":{...}}` (or `xd://mcp__lean_ctx_ctx_call`). Native `edit` is blocked in-root."
+      message: "Instead of `sed -i`: anchored read (`read {\"path\": \"<file>:N-M\"}` / `mcp__lean_ctx_ctx_read`) first, then patch via `mcp__lean_ctx_ctx_patch`; if not mounted, `mcp__lean_ctx_ctx_call {\"name\":\"ctx_patch\",\"arguments\":{...}}` (or `xd://mcp__lean_ctx_ctx_call`). Native `edit` is blocked in-root. Agents with neither `ctx_patch` nor `ctx_call` mounted (and `xd://` writes rejected): stop and report to the parent instead of retrying bash workarounds."
     - pattern: "^\\s*perl\\s+.*-[pn]?i"
       tool: edit
-      message: "Instead of `perl -i`: anchored read (`read {\"path\": \"<file>:N-M\"}` / `mcp__lean_ctx_ctx_read`) first, then patch via `mcp__lean_ctx_ctx_patch`; if not mounted, `mcp__lean_ctx_ctx_call {\"name\":\"ctx_patch\",\"arguments\":{...}}` (or `xd://mcp__lean_ctx_ctx_call`). Native `edit` is blocked in-root."
+      message: "Instead of `perl -i`: anchored read (`read {\"path\": \"<file>:N-M\"}` / `mcp__lean_ctx_ctx_read`) first, then patch via `mcp__lean_ctx_ctx_patch`; if not mounted, `mcp__lean_ctx_ctx_call {\"name\":\"ctx_patch\",\"arguments\":{...}}` (or `xd://mcp__lean_ctx_ctx_call`). Native `edit` is blocked in-root. Agents with neither `ctx_patch` nor `ctx_call` mounted (and `xd://` writes rejected): stop and report to the parent instead of retrying bash workarounds."
     - pattern: ^\s*awk\s+.*-i\s+inplace
       tool: edit
-      message: "Instead of `awk -i inplace`: anchored read (`read {\"path\": \"<file>:N-M\"}` / `mcp__lean_ctx_ctx_read`) first, then patch via `mcp__lean_ctx_ctx_patch`; if not mounted, `mcp__lean_ctx_ctx_call {\"name\":\"ctx_patch\",\"arguments\":{...}}` (or `xd://mcp__lean_ctx_ctx_call`). Native `edit` is blocked in-root."
+      message: "Instead of `awk -i inplace`: anchored read (`read {\"path\": \"<file>:N-M\"}` / `mcp__lean_ctx_ctx_read`) first, then patch via `mcp__lean_ctx_ctx_patch`; if not mounted, `mcp__lean_ctx_ctx_call {\"name\":\"ctx_patch\",\"arguments\":{...}}` (or `xd://mcp__lean_ctx_ctx_call`). Native `edit` is blocked in-root. Agents with neither `ctx_patch` nor `ctx_call` mounted (and `xd://` writes rejected): stop and report to the parent instead of retrying bash workarounds."
     - pattern: "^\\s*(echo|printf|cat\\s*<<)\\s+(?:(?:[^\"'>]|\"[^\"]*\"|'[^']*')|(?<!\\|)>{1,2}\\|?\\s*(?:\"/dev/(?:null|tty|stdout|stderr)\"|'/dev/(?:null|tty|stdout|stderr)'|/dev/(?:null|tty|stdout|stderr))(?:[\\s;&|]|$))*(?<!\\|)>{1,2}\\|?\\s*(?!(?:\"/dev/(?:null|tty|stdout|stderr)\"|'/dev/(?:null|tty|stdout|stderr)'|/dev/(?:null|tty|stdout|stderr))(?:[\\s;&|]|$))[$\\w./~\"'-]"
       tool: write
       message: "Redirection writes: in-root `.tmp/` scratch via the `write` tool; new in-repo files via `ctx_patch` op `create`, existing files via anchored read + patch ops (`replace_unique`/`replace_lines`); targets outside the project root are blocked."
@@ -155,6 +155,7 @@ display:
   showTokenUsage: true
   showTurnTime: true
   cacheMissMarker: true
+  toolActivity: detailed
 dev:
   autoqaConsent: granted
 update:

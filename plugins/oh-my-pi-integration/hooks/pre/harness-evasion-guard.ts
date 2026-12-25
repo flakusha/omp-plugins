@@ -445,7 +445,7 @@ const WRAPPER_FIX: Record<string, string> = {
  * grep/glob/edit stay on their dedicated harness tools).
  */
 const TOOL_FIX: Record<string, string> = {
-  cat: 'project: `mcp__lean_ctx_ctx_read` {"path": "<file>"}; any path: `rtk read <file>`; native `read` only for `:N-M`/`:raw` selectors.',
+  cat: 'project: `mcp__lean_ctx_ctx_read` {"path": "<file>"}; any path: `rtk read <file>`; native `read` for any path when `ctx_read` is not mounted; `:N-M`/`:raw` selectors stay native-only.',
   head: 'project: `mcp__lean_ctx_ctx_read` {"path": "<file>"}; any path/line window: `rtk read --head-lines N <file>`; native `read` `{"path": "<file>:N-M"}` also works.',
   tail: 'project: `mcp__lean_ctx_ctx_read` {"path": "<file>"}; any path/line window: `rtk read --tail-lines N <file>`; native `read` `{"path": "<file>:-N"}` also works.',
   less: 'project: `mcp__lean_ctx_ctx_read` {"path": "<file>"}; any path: `rtk read <file>`.',
@@ -456,12 +456,12 @@ const TOOL_FIX: Record<string, string> = {
   ripgrep: '`grep` tool: {"pattern": "…", "path": "…"}.',
   ag: '`grep` tool: {"pattern": "…", "path": "…"}.',
   ack: '`grep` tool: {"pattern": "…", "path": "…"}.',
-  find: '`mcp__lean_ctx_ctx_glob` {"pattern":"**/<name>","paths":["<dir>"]} (fallback: `write` that JSON to `xd://mcp__lean_ctx_ctx_glob`); directory listings: `mcp__lean_ctx_ctx_tree` {"path":"<dir>"} or `rtk ls <dir>`.',
+  find: '`mcp__lean_ctx_ctx_glob` {"pattern":"**/<name>","paths":["<dir>"]} (fallback: `write` that JSON to `xd://mcp__lean_ctx_ctx_glob`); directory listings: `mcp__lean_ctx_ctx_tree` {"path":"<dir>"} or `rtk ls <dir>`; native `read` on the directory when neither is mounted.',
   fd: '`mcp__lean_ctx_ctx_glob` {"pattern":"**/<name>","paths":["<dir>"]} (fallback: `write` that JSON to `xd://mcp__lean_ctx_ctx_glob`).',
   locate:
     '`mcp__lean_ctx_ctx_glob` {"pattern":"**/<name>","paths":["<dir>"]} (fallback: `write` that JSON to `xd://mcp__lean_ctx_ctx_glob`).',
-  sed: 'in-place edits (`-i`): one anchored `mcp__lean_ctx_ctx_read` then `mcp__lean_ctx_ctx_patch` (fallback: `mcp__lean_ctx_ctx_call {"name":"ctx_patch","arguments":{...}}`); stream `sed` — rerun it as the leading command.',
-  awk: 'in-place edits (`-i inplace`): one anchored `mcp__lean_ctx_ctx_read` then `mcp__lean_ctx_ctx_patch` (fallback: `mcp__lean_ctx_ctx_call {"name":"ctx_patch","arguments":{...}}`); stream `awk` — rerun it as the leading command.',
+  sed: 'in-place edits (`-i`): one anchored `mcp__lean_ctx_ctx_read` then `mcp__lean_ctx_ctx_patch` (fallback: `mcp__lean_ctx_ctx_call {"name":"ctx_patch","arguments":{...}}` or `write` that JSON to `xd://mcp__lean_ctx_ctx_call`; if neither is mounted, report to the parent instead of retrying); stream `sed` — rerun it as the leading command.',
+  awk: 'in-place edits (`-i inplace`): one anchored `mcp__lean_ctx_ctx_read` then `mcp__lean_ctx_ctx_patch` (fallback: `mcp__lean_ctx_ctx_call {"name":"ctx_patch","arguments":{...}}` or `write` that JSON to `xd://mcp__lean_ctx_ctx_call`; if neither is mounted, report to the parent instead of retrying); stream `awk` — rerun it as the leading command.',
   sort: "harmless bare — rerun as the command head so the interceptor sees it.",
   uniq: "harmless bare — rerun as the command head so the interceptor sees it.",
   wc: "harmless bare — rerun as the command head so the interceptor sees it.",

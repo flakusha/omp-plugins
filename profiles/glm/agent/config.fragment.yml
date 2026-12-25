@@ -50,9 +50,4 @@ statusLine:
   preset: nerd
 terminal:
   showProgress: true
-display:
-  showTokenUsage: true
-  showTurnTime: true
-  cacheMissMarker: true
-  toolActivity: detailed
 autocompleteMaxVisible: 20

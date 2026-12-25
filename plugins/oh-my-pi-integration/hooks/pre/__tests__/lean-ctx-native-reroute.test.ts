@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { GIT_META_WRITE_REASON } from "../harness-evasion-guard";
+import { evasionReason, GIT_META_WRITE_REASON } from "../harness-evasion-guard";
 import defaultHook, {
   EDIT_REASON,
   EVAL_REASON,
@@ -302,6 +302,25 @@ describe("leanCtxPathRevision", () => {
         content: JSON.stringify({ path: "/work/tree/src/a.ts", mode: "anchored" }),
       },
     });
+  });
+});
+
+describe("subagent fallback hints", () => {
+  test("glob hint names native read fallback for tool-restricted agents", () => {
+    expect(GLOB_REASON).toContain("native `read` on the directory");
+    expect(GLOB_REASON).toContain("xd://mcp__lean_ctx_ctx_glob");
+  });
+
+  test("edit/write hints name ctx_call fallback and restricted-agent escape", () => {
+    for (const reason of [EDIT_REASON, WRITE_REASON]) {
+      expect(reason).toContain("mcp__lean_ctx_ctx_call");
+      expect(reason).toContain("report to the parent");
+    }
+  });
+
+  test("evasion TOOL_FIX names native/xd fallbacks", () => {
+    expect(evasionReason("cd x && cat package.json")).toContain("native `read` for any path");
+    expect(evasionReason("cd x && sed -i s/a/b/ f")).toContain("xd://mcp__lean_ctx_ctx_call");
   });
 });
 

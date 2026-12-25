@@ -1,20 +1,20 @@
-# minimax / MiniMax-M3 profile fragment for oh-my-pi.
+# minimax / MiniMax-M4 profile fragment for oh-my-pi.
 # Fragments are deep-merged over agent/config.yml (the base) by the installer;
 # the assembled complete config is written to the live profile's config.yml.
 # Map keys merge recursively; lists replace wholesale; scalars override.
 # Only per-profile deltas live here. Ship a config.yml alongside (or instead of)
 # this file to fully override the assembled result.
 theme:
-  dark: dark-tundra
+  dark: dark-volcanic
   light: light
 modelRoles:
   default: minimax-code/MiniMax-M4:low
-  tiny: minimax-code/MiniMax-M3.1-Flash:off
-  advisor: minimax-code/MiniMax-M3.1-Flash:off
-  smol: minimax-code/MiniMax-M3.1-Flash:low
+  tiny: minimax-code/DeepSeek-Flash:off
+  advisor: minimax-code/DeepSeek-Flash:off
+  smol: minimax-code/DeepSeek-Flash:low
   slow: minimax-code/MiniMax-M4:high
   plan: minimax-code/MiniMax-M4:medium
-  commit: minimax-code/MiniMax-M3.1-Flash:low
+  commit: minimax-code/DeepSeek-Flash:off
   memory: "local/lfm2-1.2b,minimax-code/MiniMax-M2.5-lightning:off"
   judge: opencode-go/jev-1.13-free
   # vision: opencode-go/glm-5.3-flash
@@ -24,11 +24,11 @@ modelRoles:
 #   web — no roster model declares webSearch capability. image/speech/dictation
 #     — no roster models of those kinds.
 # Vibe worker tiers: `vibe good` -> bundled `task` agent (inherits the strong
-# M3 session model), `vibe fast` -> bundled `sonic` agent. Pin sonic to the
-# mechanical tier (provider-free lightning variant).
+# M4 session model), `vibe fast` -> bundled `sonic` agent. Pin sonic to the
+# mechanical tier (stable flash variant).
 task:
   agentModelOverrides:
-    sonic: minimax-code/MiniMax-M3.1-Flash:low
+    sonic: minimax-code/DeepSeek-Flash:low
 ttsr:
   contextMode: discard
   interruptMode: tool-only
@@ -52,9 +52,22 @@ statusLine:
   preset: nerd
 terminal:
   showProgress: true
+# display: base supplies cacheMissMarker/toolActivity/showTokenUsage/showTurnTime.
+# Minimax intentionally disables token/turn stats (matches live profile config);
+# only the usage item list is minimax-specific.
 display:
-  showTokenUsage: true
-  showTurnTime: true
-  cacheMissMarker: true
-  toolActivity: detailed
+  showTokenUsage: false
+  showTurnTime: false
+  usage:
+    items:
+      - turn.time
+      - turn.tokens
+      - turn.cost
+      - request.stamp
+      - request.input
+      - request.output
+      - request.cache
+      - request.ttft
+      - request.rate
+      - request.delta
 autocompleteMaxVisible: 20
