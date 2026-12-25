@@ -23,7 +23,6 @@
 
 export { bookkeepCompletions } from "./bookkeep/completions";
 export { discoverPlanningIds } from "./bookkeep/discover";
-export type { BookkeepEnv } from "./bookkeep/env";
 export { detectBookkeepEnv, onPath } from "./bookkeep/env";
 export {
   bookkeepUsage,
@@ -35,4 +34,3 @@ export {
   buildSyncPrompt,
 } from "./bookkeep/prompts";
 export { registerBookkeep } from "./bookkeep/register";
-export { formatScratchSummary, orphanTmpCount, scratchSummary } from "./bookkeep/scratch";

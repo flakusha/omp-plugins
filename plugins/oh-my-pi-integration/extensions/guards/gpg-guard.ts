@@ -87,7 +87,7 @@ export function isGpgSignFailure(output: string): boolean {
  * model reads it exactly at the failure point. `excerpt` (trimmed, bounded) is
  * the original signing error preserved for context.
  */
-export function gpgHardStopDirective(excerpt: string): string {
+function gpgHardStopDirective(excerpt: string): string {
   const head = excerpt ? `\nSigning error:\n${excerpt.trim().slice(0, 400)}\n` : "\n";
   return (
     "[GPGSIGN-HARDSTOP] The commit was NOT created — GPG signing failed because the secret key " +

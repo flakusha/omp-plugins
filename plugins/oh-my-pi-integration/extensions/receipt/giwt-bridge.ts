@@ -28,10 +28,10 @@ const LEDGER_SCHEMA_VERSION = 2;
 type LedgerState = "in-progress" | "finished" | "postponed";
 
 /** State as seen by the reader: writer states plus the v1 fallback. */
-export type LedgerReadState = LedgerState | "observed";
+type LedgerReadState = LedgerState | "observed";
 
 /** Optional error block on v2 records. */
-export interface LedgerError {
+interface LedgerError {
   message: string;
   code?: number;
   gates?: string[];

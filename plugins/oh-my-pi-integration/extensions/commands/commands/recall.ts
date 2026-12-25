@@ -39,7 +39,7 @@ export function projectKeysFor(cwd: string | undefined): string[] {
 }
 
 // Function words that add no search signal (static membership table).
-export const STOPWORDS: Record<string, true> = {
+const STOPWORDS: Record<string, true> = {
   the: true,
   a: true,
   an: true,
@@ -137,8 +137,8 @@ export function distillQuery(prompt: string, max: number): string {
   return tokens.join(" ");
 }
 
-export const RETRIEVE_LIMIT = 6; // max memories per search
-export const RETRIEVE_MAX_CHARS = 1800; // hard cap on surfaced memory text
+const RETRIEVE_LIMIT = 6; // max memories per search
+const RETRIEVE_MAX_CHARS = 1800; // hard cap on surfaced memory text
 
 /** Foreground user-invoked search may wait longer than background retrieval. */
 const RECALL_TIMEOUT_MS = 10_000;
@@ -147,7 +147,7 @@ const RECALL_TIMEOUT_MS = 10_000;
  * Compact engram search output into short, human-readable text.
  * Returns the text to surface, or null when nothing useful was found.
  */
-export function formatRetrieval(stdout: string): string | null {
+function formatRetrieval(stdout: string): string | null {
   const lines: string[] = [];
   for (const raw of stdout.split(/\r?\n/)) {
     const line = raw.trim();

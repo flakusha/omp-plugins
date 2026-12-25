@@ -186,7 +186,7 @@ function buildWtLifecyclePrompt(env: WtEnv, sub: string, arg: string): string {
   ].join("\n");
 }
 /** Subcommands `/giwt-wt` accepts: lifecycle verbs, tracker verbs, init/status. */
-export const WT_SUBCOMMANDS = [
+const WT_SUBCOMMANDS = [
   "switch",
   "list",
   "merge",
@@ -200,7 +200,7 @@ export const WT_SUBCOMMANDS = [
  * Tab completion for `/giwt-wt …`: the first token only — subcommand names.
  * Later tokens are free-form (branch names, tracker args).
  */
-export function wtCompletions(argPrefix: string): string[] {
+function wtCompletions(argPrefix: string): string[] {
   const tokens = argPrefix.trim().split(/\s+/).filter(Boolean);
   if (tokens.length > 1) return [];
   const partial =

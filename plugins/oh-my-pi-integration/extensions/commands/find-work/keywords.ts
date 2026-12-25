@@ -85,7 +85,6 @@ export const SEVERITY_PRIORITIES: Record<string, string> = {
 export const TITLE_KIND_PREFIX_RE = /^(fix|bug|feat|feature|epic|task)\s*[:-]\s*/i;
 export const RECEIPT_ID_PREFIX_RE = /^([BFEI])(-\d+)?$/i;
 /** `1. something` / `1 something` / `#12 something` list lines. */
-export const NUMBERED_LINE_RE = /^\s*(?:#?(\d+)[.)]?\s+)(\S.*)$/;
 export const HEADING_RE = /^#\s+(.+)$/;
 export const STATUS_LINE_RE =
   /^\s*(?:[-*>]\s*)?(?:\*\*)?\s*status\s*(?:\*\*)?\s*[:=]\s*(?:\*\*)?\s*(.+?)\s*(?:\*\*)?\s*$/i;
@@ -101,7 +100,6 @@ export const STATUS_DONE_RE = new RegExp(
     ")\\b",
   "iu",
 );
-export const KEY_VALUE_RE = /^\s*([A-Za-z][\w-]*)\s*=\s*(.+)$/;
 /**
  * `verified-at: <ISO-8601>` line — explicit freshness marker on evidence
  * artifacts (`.plan/*.md` files, giwt run `meta.json`). Accepts markdown

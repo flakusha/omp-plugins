@@ -35,7 +35,7 @@ export type FindWorkFlagSlot =
  * flag (-s/-m); "int": positive integer (--max/--page); "enum": closed
  * vocabulary from `vocab` (--source/--priority); null: boolean toggle
  * (--fast/--json). */
-export type FindWorkFlagValue = "text" | "int" | "enum" | null;
+type FindWorkFlagValue = "text" | "int" | "enum" | null;
 
 /** One parser flag: its named regex, canonical spellings, args slot, value
  * grammar, optional enum vocabulary, combinability exclusions, and TUI
@@ -64,7 +64,7 @@ export interface FindWorkFlagSpec {
 /** Canonical roster source keys — the `WorkTicket.source` vocabulary the
  * `--source` filter and its completion enumerate. Keep in sync with the
  * `source:` literals across find-work roster sources. */
-export const FIND_WORK_SOURCE_KEYS = [
+const FIND_WORK_SOURCE_KEYS = [
   "github",
   "git-issue",
   ".plan",
@@ -82,7 +82,7 @@ export const FIND_WORK_SOURCE_KEYS = [
 ] as const;
 
 /** The P0–P6 priority ladder `--priority` filters on (classifyPriority output). */
-export const FIND_WORK_PRIORITIES = ["P0", "P1", "P2", "P3", "P4", "P5", "P6"] as const;
+const FIND_WORK_PRIORITIES = ["P0", "P1", "P2", "P3", "P4", "P5", "P6"] as const;
 
 export const FIND_WORK_FLAG_SPECS: readonly FindWorkFlagSpec[] = [
   {

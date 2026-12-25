@@ -13,7 +13,7 @@
 import type { SkillsMode } from "./flags";
 import { FLAG_TOKENS, parseCount, parseSkills, requireValue, TaskArgError } from "./flags";
 
-export type TaskDepth = "shallow" | "deep";
+type TaskDepth = "shallow" | "deep";
 
 export interface ParsedTask {
   /** Task text from positionals or -m/-d/--message/--directive. */
@@ -39,7 +39,6 @@ export interface ParsedTask {
   docs: string[];
 }
 
-export type { SkillsMode } from "./flags";
 export { isGateCsv, TaskArgError, taskSlug } from "./flags";
 
 /** Flags that consume a value via requireValue/parseCount/parseSkills. */

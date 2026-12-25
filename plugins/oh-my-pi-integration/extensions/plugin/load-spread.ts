@@ -136,7 +136,7 @@ export function buildClassificationPrompt(spawn: ClassifiableSpawn): string {
  * on an affirmative verdict; every other outcome (no model, auth, error,
  * HEAVY, garbage) is undefined so the spawn keeps its resolved patterns.
  */
-export async function classifySpawn(
+async function classifySpawn(
   spawn: ClassifiableSpawn,
   ctx: ExtensionContext,
 ): Promise<"light" | undefined> {

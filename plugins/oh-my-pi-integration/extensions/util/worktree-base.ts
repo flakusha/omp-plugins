@@ -35,7 +35,7 @@ export interface WorktreeBase {
   dir: string;
 }
 
-export type ApplyResult =
+type ApplyResult =
   | { kind: "set"; dir: string }
   | { kind: "unset" }
   | { kind: "skipped"; reason: "disabled" | "no-repo" | "user-preset" };

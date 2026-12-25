@@ -15,7 +15,7 @@ import {
 } from "../../receipt/receipt-doc";
 
 /** One resolved query filter; every term must match (AND). */
-export type QueryTerm =
+type QueryTerm =
   | { kind: "open" }
   | { kind: "state"; state: string }
   | { kind: "blocker" }

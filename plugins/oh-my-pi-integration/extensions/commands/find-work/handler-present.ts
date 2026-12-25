@@ -114,7 +114,7 @@ function capRoster(filtered: WorkTicket[], ctx: AskCapableContext, max: number):
  * the tickets keep their computed priority — demote affects position only,
  * so external dependencies never outrank local work but stay visible.
  */
-export function demoteUpstream(tickets: WorkTicket[]): WorkTicket[] {
+function demoteUpstream(tickets: WorkTicket[]): WorkTicket[] {
   const local = tickets.filter((t) => t.upstream === undefined);
   if (local.length === tickets.length) return tickets;
   return [...local, ...tickets.filter((t) => t.upstream !== undefined)];

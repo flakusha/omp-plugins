@@ -115,7 +115,7 @@ export function isSshSockFailure(output: string): boolean {
  * model reads it exactly at the failure point. `excerpt` (trimmed, bounded) is
  * the original error preserved for context.
  */
-export function sshHardStopDirective(excerpt: string): string {
+function sshHardStopDirective(excerpt: string): string {
   const head = excerpt ? `\nSSH error:\n${excerpt.trim().slice(0, 400)}\n` : "\n";
   return (
     "[SSH-HARDSTOP] The SSH operation did NOT complete — ssh-agent is unavailable or the " +

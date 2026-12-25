@@ -46,7 +46,7 @@ export interface GiwtConfig {
 }
 
 /** Config file names, in precedence order. */
-export const CONFIG_FILENAMES = ["giwt.toml", ".giwt.toml"] as const;
+const CONFIG_FILENAMES = ["giwt.toml", ".giwt.toml"] as const;
 
 /** Default config template — dumped by `/bookkeep config` when no file exists. */
 export const DEFAULT_CONFIG_TEMPLATE = `# giwt configuration — place at repo root as giwt.toml or .giwt.toml
@@ -227,10 +227,4 @@ export function resolveGiwtConfig(cwd: string | undefined): GiwtConfig {
 // Env + path resolvers (`giwtOnPath`, `giwtEnv`, `resolveReceiptPath`,
 // `resolvePlanDir`, `PlanSubdir`) live in `./giwt-resolve-env` and are
 // re-exported below for backward-compatible single-import callers.
-export {
-  giwtEnv,
-  giwtOnPath,
-  type PlanSubdir,
-  resolvePlanDir,
-  resolveReceiptPath,
-} from "./giwt-resolve-env";
+export { giwtEnv, giwtOnPath, resolvePlanDir, resolveReceiptPath } from "./giwt-resolve-env";

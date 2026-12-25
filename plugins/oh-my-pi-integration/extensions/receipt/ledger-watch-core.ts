@@ -100,7 +100,7 @@ function normalizeV1(r: Record<string, unknown>, pid: number): LedgerWatchRecord
 }
 
 /** Normalize one parsed JSON line to the v2 view; null when unrecognizable. */
-export function normalizeRecord(parsed: unknown): LedgerWatchRecord | null {
+function normalizeRecord(parsed: unknown): LedgerWatchRecord | null {
   if (!parsed || typeof parsed !== "object") return null;
   const r = parsed as Record<string, unknown>;
   if (typeof r.msg !== "string" || typeof r.ts !== "string") return null;
@@ -115,7 +115,7 @@ export function normalizeRecord(parsed: unknown): LedgerWatchRecord | null {
  * callers can resume reading at the new offset once it completes. Complete
  * but unparseable lines are skipped (offset still advances past them).
  */
-export function parseCompleteLines(buf: Buffer): {
+function parseCompleteLines(buf: Buffer): {
   records: LedgerWatchRecord[];
   consumed: number;
 } {
@@ -137,7 +137,7 @@ export function parseCompleteLines(buf: Buffer): {
 }
 
 /** Read up to EOF starting at byte `start` of `path`. */
-export function readRange(path: string, start: number): Buffer {
+function readRange(path: string, start: number): Buffer {
   const fd = openSync(path, "r");
   try {
     const len = Math.max(0, fstatSync(fd).size - start);

@@ -28,11 +28,9 @@ import type { ParsedTicket } from "./ticket/parse";
 import { parseTicketArgs, STATUS_VOCAB } from "./ticket/parse";
 import { buildTicketFallbackPrompt, ticketCompletions, ticketUsage } from "./ticket/prompt";
 
-export type { TicketEnv } from "./ticket/env";
 export { detectTicketEnv } from "./ticket/env";
-export type { TicketExecResult } from "./ticket/exec";
 export { buildTicketExec, kebabTicketTitle, parseTicketExec } from "./ticket/exec";
-export type { ParsedTicket, TicketType } from "./ticket/parse";
+export type { ParsedTicket } from "./ticket/parse";
 export { parseTicketArgs, STATUS_VOCAB, TICKET_PRIORITIES, TICKET_TYPES } from "./ticket/parse";
 export { buildTicketFallbackPrompt, ticketCompletions, ticketUsage } from "./ticket/prompt";
 

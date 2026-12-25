@@ -132,7 +132,7 @@ export function existingWorktreeNames(cwd: string | undefined): string[] {
  * Tab completion for `/finalize …`: `status` plus existing worktree names
  * (the branch argument). Later tokens are not enumerable.
  */
-export function finalizeCompletions(argPrefix: string, cwd: string | undefined): string[] {
+function finalizeCompletions(argPrefix: string, cwd: string | undefined): string[] {
   const tokens = argPrefix.trim().split(/\s+/).filter(Boolean);
   if (tokens.length > 1) return [];
   const partial =

@@ -1281,7 +1281,7 @@ export function interpreterInlineReason(cmd: string): string | undefined {
  * `homedir()` (mirroring `isBlockedWriteTarget`), then `resolve()`s against
  * `process.cwd()`. False on empty input or any throw. Never throws.
  */
-export function sameDirAsCwd(raw: string): boolean {
+function sameDirAsCwd(raw: string): boolean {
   try {
     let target = raw.trim();
     if (!target) return false;
@@ -1492,6 +1492,7 @@ export function mcpIdentityReason(
   return undefined;
 }
 
+/** @public — omp host loads this hook by path and calls the default export; no in-repo importer exists. */
 export default function (pi: HookAPI): void {
   pi.on("tool_call", (event) => {
     if (event.toolName === "bash") {

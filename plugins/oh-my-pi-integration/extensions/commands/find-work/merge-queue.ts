@@ -21,8 +21,8 @@ import type { WorkTicket } from "./types";
 // ---------------------------------------------------------------------------
 
 /** Bounds: branches probed for ahead/behind, tickets surfaced. */
-export const MERGE_MAX_BRANCHES = 12;
-export const MERGE_MAX_TICKETS = 15;
+const MERGE_MAX_BRANCHES = 12;
+const MERGE_MAX_TICKETS = 15;
 
 /** Resolve the merge base: origin HEAD, then dev/main/master by existence. */
 async function resolveMergeBase(pi: ExecLike, root: string): Promise<string> {

@@ -6,10 +6,10 @@
 import { readFileSync, statSync } from "node:fs";
 
 /** Comment markers that become work tickets (word-boundary, case-insensitive). */
-export const TODO_MARKER_RE = /\b(TODO|FIXME)\b/i;
+const TODO_MARKER_RE = /\b(TODO|FIXME)\b/i;
 
 /** Max bytes per scanned file — oversized blobs are skipped, never parsed. */
-export const TODO_MAX_FILE_BYTES = 200_000;
+const TODO_MAX_FILE_BYTES = 200_000;
 
 /** One matched marker line, before ticket mapping. */
 export interface TodoMatch {

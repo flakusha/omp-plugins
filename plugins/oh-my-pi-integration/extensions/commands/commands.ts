@@ -42,24 +42,8 @@ import { registerTicket } from "./ticket";
 import { registerWorktree } from "./worktree";
 import { registerWt } from "./wt";
 
-export {
-  distillQuery,
-  formatRetrieval,
-  projectFor,
-  projectKeysFor,
-  RETRIEVE_LIMIT,
-  RETRIEVE_MAX_CHARS,
-  runRecall,
-  STOPWORDS,
-  sweepRecall,
-} from "./commands/recall";
-export {
-  finishReceiptJob,
-  queryReceipt,
-  receiptCompletions,
-  renderReceiptStatus,
-  showReceipt,
-} from "./commands/receipt-cmd";
+export { projectKeysFor, runRecall, sweepRecall } from "./commands/recall";
+export { renderReceiptStatus } from "./commands/receipt-cmd";
 export { RECEIPT_USAGE } from "./commands/receipt-query";
 
 /** Build the turn prompt for `/verify`; trailing user args become extra focus. */

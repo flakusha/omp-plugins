@@ -18,10 +18,7 @@
  */
 
 export { dumpGiwtConfig } from "./giwt-dump";
-export type { GiwtConfig, PlanSubdir } from "./giwt-resolve";
 export {
-  CONFIG_FILENAMES,
-  DEFAULT_CONFIG_TEMPLATE,
   giwtEnv,
   giwtOnPath,
   resolveGiwtConfig,

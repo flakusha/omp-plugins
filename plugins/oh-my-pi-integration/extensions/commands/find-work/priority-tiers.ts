@@ -25,9 +25,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** `## P2 — ...` / `### P2-Reconcile ...` / `#### P0-P2 visibility ...` — integer part wins. */
-export const TIER_HEADING_RE = /^#{2,4}\s.*?\bP(\d)(?:\.\d+)?(?:[-\s+—:)|]|$)/;
+const TIER_HEADING_RE = /^#{2,4}\s.*?\bP(\d)(?:\.\d+)?(?:[-\s+—:)|]|$)/;
 /** `TASK-chat-feature-encryption-key-rotation.md` (backticks optional). */
-export const TIER_TICKET_REF_RE = /\b((?:TASK|BUG|FEAT|EPIC|WIRE|AUX)-[A-Za-z0-9][\w.-]*?)\.md\b/g;
+const TIER_TICKET_REF_RE = /\b((?:TASK|BUG|FEAT|EPIC|WIRE|AUX)-[A-Za-z0-9][\w.-]*?)\.md\b/g;
 
 /**
  * Map each ticket mentioned in `backlog/priority-*.md` tier files to its

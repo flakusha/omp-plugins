@@ -111,7 +111,7 @@ async function createWorktree(pi: ExtensionAPI, target: WorktreeTarget): Promise
  * Tab completion for `/giwt-worktree …`: the first token only — existing worktree
  * names. The task text is free-form and not enumerable.
  */
-export function worktreeCompletions(argPrefix: string, cwd: string | undefined): string[] {
+function worktreeCompletions(argPrefix: string, cwd: string | undefined): string[] {
   const tokens = argPrefix.trim().split(/\s+/).filter(Boolean);
   if (tokens.length > 1) return [];
   const partial =

@@ -9,9 +9,6 @@ import type { ExtensionAskDialogQuestion } from "@oh-my-pi/pi-coding-agent";
 import type { WorkTicket } from "../find-work/types";
 import { isGateCsv, type ParsedTask, taskSlug } from "./parse";
 
-export { taskCompletionHints } from "./completions";
-export { isGateCsv, taskSlug } from "./parse";
-
 export const TASK_USAGE = `usage: /task <task text...> [flags]
   -m, -d, --message, --directive <text>   explicit task text (conflicts positional)
   -j, --jobs <n>=0            finalization jobs; 0 = do not finalize
@@ -160,7 +157,7 @@ export function buildTaskPrompt(flags: ParsedTask, directive: string, envLine?: 
 }
 
 /** Ask-dialog option label for one work item (`id — title`). */
-export function taskOptionLabel(ticket: WorkTicket): string {
+function taskOptionLabel(ticket: WorkTicket): string {
   return `${ticket.id} — ${ticket.title}`;
 }
 

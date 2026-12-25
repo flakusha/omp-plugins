@@ -98,11 +98,10 @@ export const TODO_SKIP_DIRS: Record<string, true> = {
 };
 
 /** Guardrails: files scanned, tickets surfaced. */
-export const TODO_MAX_FILES = 600;
-export const TODO_MAX_TICKETS = 30;
+const TODO_MAX_FILES = 600;
+const TODO_MAX_TICKETS = 30;
 
-export type { TodoMatch } from "./todo-comment";
-export { TODO_MARKER_RE, TODO_MAX_FILE_BYTES, todoCommentText } from "./todo-comment";
+export { todoCommentText } from "./todo-comment";
 
 export function todoExt(name: string): boolean {
   const dot = name.lastIndexOf(".");

@@ -11,7 +11,7 @@ import type { ExecLike } from "./tool-exec";
 import type { WorkTicket } from "./types";
 
 /** porcelain v1 `## <branch>…origin/<branch>` header → branch name. */
-export const PATCH_BRANCH_RE = /^##\s+(\S+?)(?:\.\.\.|\s|$)/;
+const PATCH_BRANCH_RE = /^##\s+(\S+?)(?:\.\.\.|\s|$)/;
 
 /** `git diff --shortstat` component counts (each part optional). */
 const SHORTSTAT_FILES_RE = /(\d+)\s+files? changed/;

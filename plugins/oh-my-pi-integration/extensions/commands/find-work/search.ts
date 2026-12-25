@@ -48,7 +48,7 @@ function epicKey(value: string): string {
  * read from `<epicsDir>/*.md` (8 KiB cap per file). Empty map on any fs
  * error — ref connections are best-effort enrichment, never a failure.
  */
-export function epicRefIndex(epicsDir: string): Map<string, Set<string>> {
+function epicRefIndex(epicsDir: string): Map<string, Set<string>> {
   const index = new Map<string, Set<string>>();
   let files: string[];
   try {

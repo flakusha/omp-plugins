@@ -33,19 +33,10 @@ import {
   taskLabelIndex,
 } from "./task/prompt";
 
-export { taskCompletionHints } from "./task/completions";
-export type { ParsedTask, SkillsMode, TaskDepth } from "./task/parse";
-export { isGateCsv, parseTaskArgs, TaskArgError, taskSlug } from "./task/parse";
-export {
-  buildSelectionDirective,
-  buildTaskAskQuestions,
-  buildTaskPrompt,
-  TASK_USAGE,
-  taskEnvLine,
-} from "./task/prompt";
+export { buildTaskPrompt, TASK_USAGE } from "./task/prompt";
 
 /** Ask-dialog-capable command context (optional on older omp builds). */
-export interface AskCapableContext extends ExtensionCommandContext {
+interface AskCapableContext extends ExtensionCommandContext {
   ui: ExtensionCommandContext["ui"] & {
     askDialog?: (
       questions: ExtensionAskDialogQuestion[],
@@ -99,7 +90,7 @@ function parseRosterPayload(stdout: string): WorkTicket[] | null {
   return tickets;
 }
 
-export async function giwtRosterOptions(
+async function giwtRosterOptions(
   pi: ExtensionAPI,
   _cwd: string | undefined,
 ): Promise<WorkTicket[] | null> {
@@ -117,7 +108,7 @@ export async function giwtRosterOptions(
 /** Open-work roster for the pre-select dialog: giwt first, fs fallback.
  * Deduped by tracker id — a receipt job and its `.plan` ticket file are
  * the same work item and must not appear as two dialog options. */
-export async function taskWorkOptions(
+async function taskWorkOptions(
   pi: ExtensionAPI | undefined,
   root: string,
   cap = 12,
@@ -147,7 +138,7 @@ export async function taskWorkOptions(
 }
 
 /** Detected-environment line for the prompt; best-effort, never throws. */
-export function taskEnvironmentLine(cwd: string | undefined): string | undefined {
+function taskEnvironmentLine(cwd: string | undefined): string | undefined {
   try {
     return taskEnvLine(detectFinalizeEnv(cwd));
   } catch {

@@ -286,7 +286,7 @@ function guardPaths(
 }
 
 // Only refuses provable violations; every unexpected shape or error passes through.
-export function leanCtxGuard(
+function leanCtxGuard(
   toolName: string,
   input: Record<string, unknown>,
   root: string,

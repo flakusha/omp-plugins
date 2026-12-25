@@ -43,80 +43,31 @@
 // Pure classification.
 export { classifyKind, classifyPriority, domainOf, kindFromReceiptId } from "./find-work/classify";
 // Tab completions + command registration.
-export {
-  FIND_WORK_SUGAR,
-  findWorkCompletionHints,
-  findWorkCompletions,
-} from "./find-work/completions";
+export { FIND_WORK_SUGAR, findWorkCompletionHints } from "./find-work/completions";
 export type { DoctorCheck } from "./find-work/doctor";
 // giwt doctor bridge + tool-cluster orchestration.
-export {
-  DOCTOR_TIMEOUT_MS,
-  fetchViaDoctor,
-  mapDoctorReport,
-  parseDoctorReport,
-} from "./find-work/doctor";
+export { mapDoctorReport, parseDoctorReport } from "./find-work/doctor";
 // Fetch orchestration across all sources.
-export { type FetchOpts, fetchTickets } from "./find-work/fetch";
-// Flag spec vocabulary (--source keys, --priority ladder).
-export {
-  FIND_WORK_PRIORITIES,
-  FIND_WORK_SOURCE_KEYS,
-  type FindWorkFlagSlot,
-  type FindWorkFlagSpec,
-  type FindWorkFlagValue,
-} from "./find-work/flags";
+export { fetchTickets } from "./find-work/fetch";
 export { registerFindWork } from "./find-work/handler";
-// Present pipeline (filter+demote+cap+render) — demoteUpstream is the
-// stable-partition that keeps upstream-blocked tickets visible but last.
-export { demoteUpstream, presentFindWork, runAsk } from "./find-work/handler-present";
 // Keyword tables, named regexes, tunables.
 // Search/flag vocabulary.
 export {
-  ASK_DIALOG_TIMEOUT_MS,
-  DEFAULT_PRIORITY,
   DIRECTIVE_FLAG_RE,
   FAST_FLAG_RE,
   GROUP_KEYWORDS,
-  HEADING_RE,
-  JSCPD_TIMEOUT_MS,
-  KEY_VALUE_RE,
   KIND_KEYWORDS,
-  KNIP_TIMEOUT_MS,
-  LABEL_KINDS,
-  LABEL_PRIORITY_PREFIX_RE,
-  LABEL_PRIORITY_RE,
-  LINT_TIMEOUT_MS,
-  LIST_SUGAR_RE,
   MAX_TICKETS,
-  MAX_TITLE,
   MODE_KEYWORDS,
-  NUMBERED_LINE_RE,
-  PLAN_EPIC_HEADER_RE,
-  RECEIPT_ID_PREFIX_RE,
   SCHEME_KEYWORDS,
   SEARCH_FLAG_RE,
-  SEARCH_MAX_TICKETS,
-  SEVERITY_PRIORITIES,
-  SOURCE_EXEC_TIMEOUT_MS,
   STATUS_DONE_RE,
-  STATUS_LINE_RE,
-  TABLE_TITLE,
-  TESTS_TIMEOUT_MS,
-  TITLE_KIND_PREFIX_RE,
-  TOOL_CLUSTER_BUDGET_MS,
-  TOOL_MAX_TICKETS,
-  TYPECHECK_TIMEOUT_MS,
-  UPSTREAM_HEADER_RE,
 } from "./find-work/keywords";
 // Knip + jscpd cluster.
-export type { CloneFinding, KnipFinding } from "./find-work/knip-jscpd";
 export { parseJscpdReport, parseKnipIssues } from "./find-work/knip-jscpd";
 // Lint cluster (eslint / biome / oxlint).
-export type { BiomeFinding, EslintFinding, OxlintFinding } from "./find-work/lint";
 export { parseBiomeOutput, parseEslintJson, parseOxlintJson } from "./find-work/lint";
 // Merge-queue scan (pure parsers + live git fetch).
-export type { DirtyStat, MergeBranch, MergeWorktree } from "./find-work/merge-parse";
 export {
   parseBranchLines,
   parseMergeBase,
@@ -124,24 +75,18 @@ export {
   parseStatusShort,
   parseWorktreePorcelain,
 } from "./find-work/merge-parse";
-export { fetchMergeTickets, MERGE_MAX_BRANCHES, MERGE_MAX_TICKETS } from "./find-work/merge-queue";
+export { fetchMergeTickets } from "./find-work/merge-queue";
 // Argument parsing.
 export { parseFindWorkArgs } from "./find-work/parse-args";
 // Patch-review roster source (dirty tree → perf/bughunt review item).
-export type { PatchCounts, PatchStat } from "./find-work/patch-review";
 export {
   buildPatchTicket,
   fetchPatchReviewTickets,
-  PATCH_BRANCH_RE,
   parsePatchCounts,
   parseShortstat,
 } from "./find-work/patch-review";
 // Backlog tier placement → priority map (loop-lore P0–P6+ ladder).
-export {
-  buildTierPriorityMap,
-  TIER_HEADING_RE,
-  TIER_TICKET_REF_RE,
-} from "./find-work/priority-tiers";
+export { buildTierPriorityMap } from "./find-work/priority-tiers";
 // Directive filtering + turn prompts.
 export {
   buildChatPrompt,
@@ -158,7 +103,6 @@ export {
   labelTickets,
   letterLabel,
   renderList,
-  renderRosterJson,
   renderTable,
 } from "./find-work/render";
 // Roster ticket sources (receipt / .plan / gh / git-issue / giwt).
@@ -171,45 +115,22 @@ export {
   receiptTickets,
 } from "./find-work/roster";
 // `-s` tiered search extension (direct / fuzzy / connections).
-export type { SearchHit } from "./find-work/search";
-export { epicRefIndex, searchTickets } from "./find-work/search";
-export type { LintTool } from "./find-work/sources";
+export { searchTickets } from "./find-work/search";
 // Source detection + usage summaries.
 export {
-  describeSources,
   detectLintTool,
   detectWorkSources,
   findWorkUsage,
-  hasFetchableSource,
   hasGitRepo,
   hasJscpd,
   hasKnip,
   hasTestScript,
   hasTodoSource,
 } from "./find-work/sources";
-export type { TodoMatch } from "./find-work/todo-scan";
 // TODO/FIXME comment scan.
-export {
-  TODO_MARKER_RE,
-  TODO_MAX_FILE_BYTES,
-  TODO_MAX_FILES,
-  TODO_MAX_TICKETS,
-  todoCommentText,
-  todoTickets,
-} from "./find-work/todo-scan";
-export type { ToolClusterOpts } from "./find-work/tool-cluster";
+export { todoCommentText, todoTickets } from "./find-work/todo-scan";
 export { fetchToolTickets } from "./find-work/tool-cluster";
 // Typecheck + tests cluster.
-export type { TestFailure, TscError } from "./find-work/typecheck-tests";
 export { parseTestOutput, parseTscOutput } from "./find-work/typecheck-tests";
 // Core types (tickets, args, sources, fetch results).
-export type {
-  FetchResult,
-  FindWorkArgs,
-  LabeledTicket,
-  LabelScheme,
-  TicketKind,
-  WorkMode,
-  WorkSources,
-  WorkTicket,
-} from "./find-work/types";
+export type { FindWorkArgs, LabeledTicket, WorkSources, WorkTicket } from "./find-work/types";

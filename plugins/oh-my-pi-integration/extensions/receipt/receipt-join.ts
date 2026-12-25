@@ -85,7 +85,7 @@ function collectKept(
  * fold their counts into the returned total, keeping one authoritative
  * `…(N more)` at the end of the joined footer.
  */
-export function selectBudgetedLines(combined: string[]): {
+function selectBudgetedLines(combined: string[]): {
   kept: string[];
   droppedEntries: number;
 } {
