@@ -237,6 +237,23 @@
     "source": ".plan/tickets/BUG-footer-truncation-can-silently-drop-blocker-entries-from-the.md",
     "status": "done"
   },
+  "BUG-GIT-CONFIG-BLOCKLIST-OUTPUT-SCAN-FIRES-ON-AGENT-PROSE-INSIDE-CODE-FENCES": {
+    "hash": "pending",
+    "extid": "BUG-GIT-CONFIG-BLOCKLIST-OUTPUT-SCAN-FIRES-ON-AGENT-PROSE-INSIDE-CODE-FENCES",
+    "type": "BUG",
+    "title": "git-config-blocklist output scan fires on agent prose — agent cannot tell user what command to run",
+    "label": "bug",
+    "priority": "high",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "rules",
+      "output-scan",
+      "scope-boundary"
+    ],
+    "source": ".plan/tickets/BUG-git-config-blocklist-output-scan-fires-on-agent-prose-inside-code-fences.md",
+    "status": "done"
+  },
   "BUG-GIT-MERGE-NO-FF-AND-GIT-REBASE-ONTO-BYPASS-THE-GIWT-REROUTE": {
     "hash": "53d1240",
     "git_issue": "53d1240",
@@ -496,6 +513,23 @@
     "source": ".plan/tickets/BUG-receipt-ledger-tickets-in-find-work-show-the-key-instead-of-.md",
     "status": "done"
   },
+  "BUG-SHELL-INLINE-ENV-BLOCKLIST-PROSE-SCAN-FIRES-ON-COMMAND-FREE-AGENT-PROSE": {
+    "hash": "pending",
+    "extid": "BUG-SHELL-INLINE-ENV-BLOCKLIST-PROSE-SCAN-FIRES-ON-COMMAND-FREE-AGENT-PROSE",
+    "type": "BUG",
+    "title": "shell-inline-env-blocklist prose scan fires on command-free agent prose",
+    "label": "bug",
+    "priority": "high",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "rules",
+      "output-scan",
+      "scope-boundary"
+    ],
+    "source": ".plan/tickets/BUG-shell-inline-env-blocklist-prose-scan-fires-on-command-free-agent-prose.md",
+    "status": "done"
+  },
   "BUG-STALE-SESSION-ARTIFACTS-LINE-NEVER-CLEARS-WHEN-A-SESSIO": {
     "hash": "b46d46d",
     "extid": "BUG-STALE-SESSION-ARTIFACTS-LINE-NEVER-CLEARS-WHEN-A-SESSIO",
@@ -554,7 +588,7 @@
       "ci"
     ],
     "source": ".plan/tickets/FEAT-add-dry-run-and-json-to-the-check-gates.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "FEAT-ADD-JSON-OUTPUT-AND-SOURCE-PRIORITY-FILTERS-TO-FIND-WORK": {
     "hash": "2fe3506",
@@ -716,10 +750,7 @@
     "label": "infra",
     "priority": "Medium",
     "epic": "",
-    "tags": [
-      "` alias (first non-empty wins",
-      "frontmatter preferred) — and"
-    ],
+    "tags": [],
     "source": ".plan/tickets/INFRA-find-work-read-plan-frontmatter-labels.md",
     "status": "done",
     "git_issue": "8b3d955"
