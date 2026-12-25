@@ -35,7 +35,8 @@
 // fallback, never a dead end. One exception: `write` to `ssh://` targets
 // is blocked (remote writes sit outside the in-repo write policy).
 
-import { isAbsolute, relative, resolve } from "node:path";
+import { statSync } from "node:fs";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
 import { GIT_META_WRITE_REASON, isGitMetaConfigPath } from "./harness-evasion-guard";
 
@@ -110,6 +111,195 @@ function isExempt(path: string): boolean {
 function isOutsideRoot(path: string, cwd: string): boolean {
   const rel = relative(cwd, resolve(cwd, path));
   return rel !== "" && (rel.startsWith("..") || isAbsolute(rel));
+}
+
+// Worktree-region guard: a relative ctx_* path resolves against the session cwd
+// even when the agent's bash has `cd`'d into a linked worktree, so patches can
+// silently land in the main checkout (loop-lore leak class, 8 incidents).
+// OMP_SESSION_WORKTREE (set by the worktree-spawn path) declares the session
+// root; without it the live cwd stays the root and every linked worktree of the
+// repo joins the allowed region. Fail-open throughout: unprovable = pass.
+const WORKTREE_REGION_TTL_MS = 60_000;
+const regionCache = new Map<string, { paths: Set<string>; failed: boolean; at: number }>();
+
+// Session intended root: the assigned worktree when declared, else the live cwd.
+export function sessionRoot(ctx: { cwd?: string }): string {
+  const wt = process.env.OMP_SESSION_WORKTREE;
+  return wt && isAbsolute(wt) ? wt : (ctx.cwd ?? process.cwd());
+}
+
+function isLinkedWorktree(root: string): boolean {
+  try {
+    return statSync(join(root, ".git")).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function gitWorktreePaths(root: string): Set<string> | undefined {
+  try {
+    const proc = Bun.spawnSync(["git", "-C", root, "worktree", "list", "--porcelain"]);
+    if (proc.exitCode !== 0) return undefined;
+    const paths = new Set<string>();
+    for (const line of new TextDecoder().decode(proc.stdout).split("\n")) {
+      if (line.startsWith("worktree ")) paths.add(line.slice("worktree ".length).trim());
+    }
+    return paths;
+  } catch {
+    return undefined;
+  }
+}
+
+// Main checkout: root + every linked worktree. Linked-worktree session: the
+// worktree alone. failed=true means the region is unprovable — guard passes.
+function writeRegion(root: string): { paths: Set<string>; failed: boolean } {
+  const cached = regionCache.get(root);
+  if (cached && Date.now() - cached.at < WORKTREE_REGION_TTL_MS) return cached;
+  let region: { paths: Set<string>; failed: boolean; at: number };
+  if (isLinkedWorktree(root)) {
+    region = { paths: new Set([resolve(root)]), failed: false, at: Date.now() };
+  } else {
+    const listed = gitWorktreePaths(root);
+    const paths = new Set([resolve(root)]);
+    if (listed) for (const path of listed) paths.add(resolve(path));
+    region = { paths, failed: listed === undefined, at: Date.now() };
+  }
+  regionCache.set(root, region);
+  return region;
+}
+
+interface PathRef {
+  abs: string;
+  relative: boolean;
+}
+
+// Same key contract as absolutizePaths so guard and revision always agree.
+function collectPaths(value: unknown, root: string, out: PathRef[]): void {
+  if (typeof value === "string") {
+    if (
+      !value ||
+      URI_RE.test(value) ||
+      INTERNAL_SCHEME_RE.test(value) ||
+      EXEMPT_EXT_RE.test(value)
+    ) {
+      return;
+    }
+    out.push({ abs: resolve(root, value), relative: !isAbsolute(value) });
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) collectPaths(item, root, out);
+    return;
+  }
+  if (value && typeof value === "object") {
+    for (const [key, item] of Object.entries(value)) {
+      if (PATH_KEYS.has(key) || key === "ops" || key === "arguments") collectPaths(item, root, out);
+    }
+  }
+}
+
+const WRITE_TOOL_RE = /ctx_(patch|write)/;
+const READ_TOOL_RE = /ctx_(read|glob)/;
+const CALL_DISPATCH_RE = /ctx_call/;
+
+export const WRITE_OUTSIDE_SESSION_REASON =
+  "ctx_* writes must target the session root or a linked worktree of its repo.\n" +
+  "fix: use the absolute path under the session root; if OMP_SESSION_WORKTREE is set, " +
+  "write inside that worktree only.";
+export const RELATIVE_IN_WORKTREE_REPO_REASON =
+  "This repo has linked worktrees; relative ctx_* paths resolve against the session root " +
+  "(the main checkout) and can land in the wrong tree.\n" +
+  "fix: pass the absolute path, e.g. `<repo-root>/tree/<name>/<file>`.";
+
+interface GuardTarget {
+  payload: Record<string, unknown>;
+  writeIntent: boolean;
+}
+
+// Write ops: ctx_patch / ctx_write (direct, dispatched via ctx_call, or nested in an
+// xd:// payload). Read ops: ctx_read / ctx_glob — only the relative-path refusal.
+function classifyCallTarget(input: Record<string, unknown>): GuardTarget | undefined {
+  const dispatched = input.name;
+  if (typeof dispatched !== "string") return undefined;
+  if (!WRITE_TOOL_RE.test(dispatched) && !READ_TOOL_RE.test(dispatched)) return undefined;
+  return { payload: input, writeIntent: WRITE_TOOL_RE.test(dispatched) };
+}
+
+function classifyDeviceTarget(
+  toolName: string,
+  input: Record<string, unknown>,
+): GuardTarget | undefined {
+  if (toolName !== "write") return undefined;
+  const devicePath =
+    typeof input.path === "string" && LEAN_CTX_DEVICE_RE.test(input.path) ? input.path : "";
+  if (devicePath === "" || typeof input.content !== "string") return undefined;
+  const device = devicePath.slice("xd://".length);
+  if (!WRITE_TOOL_RE.test(device) && !READ_TOOL_RE.test(device)) return undefined;
+  try {
+    const payload = JSON.parse(input.content) as Record<string, unknown>;
+    return { payload, writeIntent: WRITE_TOOL_RE.test(device) };
+  } catch {
+    return undefined;
+  }
+}
+
+function classifyGuardTarget(
+  toolName: string,
+  input: Record<string, unknown>,
+): GuardTarget | undefined {
+  if (LEAN_CTX_TOOL_RE.test(toolName) && WRITE_TOOL_RE.test(toolName)) {
+    return { payload: input, writeIntent: true };
+  }
+  if (LEAN_CTX_TOOL_RE.test(toolName) && READ_TOOL_RE.test(toolName)) {
+    return { payload: input, writeIntent: false };
+  }
+  if (LEAN_CTX_TOOL_RE.test(toolName) && CALL_DISPATCH_RE.test(toolName)) {
+    return classifyCallTarget(input);
+  }
+  return classifyDeviceTarget(toolName, input);
+}
+
+function inRegion(paths: Set<string>, abs: string): boolean {
+  for (const base of paths) {
+    if (abs === base || abs.startsWith(`${base}/`)) return true;
+  }
+  return false;
+}
+
+function guardPaths(
+  payload: Record<string, unknown>,
+  root: string,
+  region: { paths: Set<string>; failed: boolean },
+  writeIntent: boolean,
+): { block: true; reason: string } | undefined {
+  const refs: PathRef[] = [];
+  collectPaths(payload, root, refs);
+  if (refs.length === 0) return undefined;
+  const multiRoot = !isLinkedWorktree(root) && region.paths.size > 1;
+  for (const ref of refs) {
+    if (ref.relative && multiRoot) return { block: true, reason: RELATIVE_IN_WORKTREE_REPO_REASON };
+    if (writeIntent && !inRegion(region.paths, ref.abs)) {
+      return { block: true, reason: WRITE_OUTSIDE_SESSION_REASON };
+    }
+  }
+  return undefined;
+}
+
+// Only refuses provable violations; every unexpected shape or error passes through.
+export function leanCtxGuard(
+  toolName: string,
+  input: Record<string, unknown>,
+  root: string,
+): { block: true; reason: string } | undefined {
+  try {
+    const target = classifyGuardTarget(toolName, input);
+    if (!target) return undefined;
+    const region = writeRegion(root);
+    if (region.failed) return undefined;
+    return guardPaths(target.payload, root, region, target.writeIntent);
+  } catch {
+    return undefined;
+  }
 }
 
 export const GLOB_REASON =
@@ -193,17 +383,28 @@ export function writeBlockReason(
   };
 }
 
+type ToolCallHookResult =
+  { block: true; reason: string } | { input: Record<string, unknown> } | undefined;
+
+function toolCallResult(
+  toolName: string,
+  input: Record<string, unknown>,
+  root: string,
+): ToolCallHookResult {
+  const blocked = leanCtxGuard(toolName, input, root);
+  if (blocked) return blocked;
+  if (toolName === "glob") return globBlockReason(input.path ? String(input.path) : "", root);
+  if (toolName === "edit") return editBlockReason(String(input.path ?? ""), root);
+  if (toolName === "write") {
+    const blocked = writeBlockReason(String(input.path ?? ""), root);
+    if (blocked) return blocked;
+  }
+  if (toolName === "eval") return { block: true, reason: EVAL_REASON };
+  return leanCtxPathRevision(toolName, input, root);
+}
+
 export default function (pi: HookAPI): void {
   pi.on("tool_call", (event, ctx) => {
-    const { toolName, input } = event;
-    const cwd = ctx.cwd;
-    if (toolName === "glob") return globBlockReason(input.path ? String(input.path) : "", cwd);
-    if (toolName === "edit") return editBlockReason(String(input.path ?? ""), cwd);
-    if (toolName === "write") {
-      const blocked = writeBlockReason(String(input.path ?? ""), cwd);
-      if (blocked) return blocked;
-    }
-    if (toolName === "eval") return { block: true, reason: EVAL_REASON };
-    return leanCtxPathRevision(toolName, input as Record<string, unknown>, cwd);
+    return toolCallResult(event.toolName, event.input as Record<string, unknown>, sessionRoot(ctx));
   });
 }

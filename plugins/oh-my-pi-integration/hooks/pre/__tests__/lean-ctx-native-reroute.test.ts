@@ -10,9 +10,12 @@ import defaultHook, {
   GLOB_REASON,
   globBlockReason,
   leanCtxPathRevision,
+  RELATIVE_IN_WORKTREE_REPO_REASON,
   SSH_EDIT_REASON,
   SSH_WRITE_REASON,
+  sessionRoot,
   WRITE_OUTSIDE_REASON,
+  WRITE_OUTSIDE_SESSION_REASON,
   WRITE_REASON,
   writeBlockReason,
 } from "../lean-ctx-native-reroute";
@@ -208,7 +211,8 @@ describe("default hook wiring", () => {
   });
 
   test("uses ctx.cwd as the root after a worktree cwd change", () => {
-    const dir = mkdtempSync(join(INSIDE_ROOT, ".tmp", "lean-ctx-reroute-cwd-"));
+    // Non-repo tmp root: the region guard fails open there, so path revision alone is exercised.
+    const dir = mkdtempSync(join(tmpdir(), "lean-ctx-reroute-cwd-"));
     tempDirs.push(dir);
     const hooks = new FakeHooks();
     (defaultHook as unknown as (pi: FakeHooks) => void)(hooks);
@@ -321,6 +325,173 @@ describe("subagent fallback hints", () => {
   test("evasion TOOL_FIX names native/xd fallbacks", () => {
     expect(evasionReason("cd x && cat package.json")).toContain("native `read` for any path");
     expect(evasionReason("cd x && sed -i s/a/b/ f")).toContain("xd://mcp__lean_ctx_ctx_call");
+  });
+});
+
+describe("worktree region guard", () => {
+  const run = (cwd: string, args: string[]) => Bun.spawnSync(args, { cwd });
+
+  function makeRepo(withWorktree: boolean): { repo: string; wt: string } {
+    const repo = mkdtempSync(join(tmpdir(), "lean-ctx-guard-repo-"));
+    tempDirs.push(repo);
+    run(repo, ["git", "init", "-q"]);
+    run(repo, ["git", "config", "user.email", "guard@test"]);
+    run(repo, ["git", "config", "user.name", "guard"]);
+    run(repo, ["git", "commit", "--allow-empty", "-q", "-m", "init"]);
+    const wt = join(repo, "linked-wt");
+    if (withWorktree) {
+      const added = run(repo, ["git", "worktree", "add", "-q", wt, "HEAD"]);
+      if (added.exitCode !== 0) throw new Error(`git worktree add failed: ${added.stderr}`);
+    }
+    return { repo, wt };
+  }
+
+  function handlerFor() {
+    const hooks = new FakeHooks();
+    (defaultHook as unknown as (pi: FakeHooks) => void)(hooks);
+    const handler = hooks.handler;
+    if (!handler) throw new Error("hook handler not registered");
+    return (toolName: string, input: Record<string, unknown>, cwd: string) =>
+      handler({ toolName, input }, { cwd });
+  }
+
+  test("1: relative ctx_patch create in a worktree-bearing repo is refused", () => {
+    const { repo } = makeRepo(true);
+    const call = handlerFor();
+    expect(
+      call("mcp__lean_ctx_ctx_patch", { path: "src/a.ts", op: "create", new_text: "x" }, repo),
+    ).toEqual({
+      block: true,
+      reason: RELATIVE_IN_WORKTREE_REPO_REASON,
+    });
+  });
+
+  test("2: absolute path inside the linked worktree is allowed and revised", () => {
+    const { repo, wt } = makeRepo(true);
+    const call = handlerFor();
+    const target = join(wt, "src", "a.ts");
+    // already absolute: allowed (guard passes) and unchanged by revision
+    expect(
+      call("mcp__lean_ctx_ctx_patch", { path: target, op: "create", new_text: "x" }, repo),
+    ).toBeUndefined();
+  });
+
+  test("3: absolute ctx_patch outside root and all worktrees is refused", () => {
+    const { repo } = makeRepo(true);
+    const outside = mkdtempSync(join(tmpdir(), "lean-ctx-guard-outside-"));
+    tempDirs.push(outside);
+    const call = handlerFor();
+    expect(
+      call(
+        "mcp__lean_ctx_ctx_patch",
+        { path: join(outside, "x.ts"), op: "create", new_text: "x" },
+        repo,
+      ),
+    ).toEqual({ block: true, reason: WRITE_OUTSIDE_SESSION_REASON });
+  });
+
+  test("4: repo with no linked worktrees keeps relative in-root ctx_patch allowed", () => {
+    const { repo } = makeRepo(false);
+    const call = handlerFor();
+    expect(
+      call("mcp__lean_ctx_ctx_patch", { path: "src/a.ts", op: "create", new_text: "x" }, repo),
+    ).toEqual({
+      input: { path: join(repo, "src/a.ts"), op: "create", new_text: "x" },
+    });
+  });
+
+  test("5: OMP_SESSION_WORKTREE resolves relative writes into the worktree and refuses main-checkout writes", () => {
+    const { repo, wt } = makeRepo(true);
+    const call = handlerFor();
+    const prev = process.env.OMP_SESSION_WORKTREE;
+    process.env.OMP_SESSION_WORKTREE = wt;
+    try {
+      expect(
+        call("mcp__lean_ctx_ctx_patch", { path: "src/a.ts", op: "create", new_text: "x" }, repo),
+      ).toEqual({
+        input: { path: join(wt, "src/a.ts"), op: "create", new_text: "x" },
+      });
+      expect(
+        call(
+          "mcp__lean_ctx_ctx_patch",
+          { path: join(repo, "src/b.ts"), op: "create", new_text: "x" },
+          repo,
+        ),
+      ).toEqual({
+        block: true,
+        reason: WRITE_OUTSIDE_SESSION_REASON,
+      });
+    } finally {
+      if (prev === undefined) delete process.env.OMP_SESSION_WORKTREE;
+      else process.env.OMP_SESSION_WORKTREE = prev;
+    }
+  });
+
+  test("6: relative ctx_read is refused in a worktree-bearing repo; absolute reads pass", () => {
+    const { repo } = makeRepo(true);
+    const call = handlerFor();
+    expect(call("mcp__lean_ctx_ctx_read", { path: "src/a.ts", mode: "anchored" }, repo)).toEqual({
+      block: true,
+      reason: RELATIVE_IN_WORKTREE_REPO_REASON,
+    });
+    expect(
+      call("mcp__lean_ctx_ctx_read", { path: join(repo, "src/a.ts"), mode: "anchored" }, repo),
+    ).toBeUndefined();
+  });
+
+  test("7: guard fails open when the worktree probe throws", () => {
+    const { repo } = makeRepo(true);
+    const call = handlerFor();
+    const prev = Bun.spawnSync;
+    Bun.spawnSync = (() => {
+      throw new Error("probe failure");
+    }) as typeof Bun.spawnSync;
+    try {
+      expect(
+        call("mcp__lean_ctx_ctx_patch", { path: "src/a.ts", op: "create", new_text: "x" }, repo),
+      ).toEqual({
+        input: { path: join(repo, "src/a.ts"), op: "create", new_text: "x" },
+      });
+    } finally {
+      Bun.spawnSync = prev;
+    }
+  });
+
+  test("8: nested xd:// ctx_patch dispatch with a relative path gets the same refusal", () => {
+    const { repo } = makeRepo(true);
+    const call = handlerFor();
+    const content = JSON.stringify({ path: "src/a.ts", op: "create", new_text: "x" });
+    expect(call("write", { path: "xd://mcp__lean_ctx_ctx_patch", content }, repo)).toEqual({
+      block: true,
+      reason: RELATIVE_IN_WORKTREE_REPO_REASON,
+    });
+  });
+
+  test("9: ctx_call dispatching ctx_write outside the region is refused", () => {
+    const { repo } = makeRepo(true);
+    const outside = mkdtempSync(join(tmpdir(), "lean-ctx-guard-outside2-"));
+    tempDirs.push(outside);
+    const call = handlerFor();
+    expect(
+      call(
+        "mcp__lean_ctx_ctx_call",
+        { name: "ctx_write", arguments: { path: join(outside, "x.ts"), new_text: "x" } },
+        repo,
+      ),
+    ).toEqual({ block: true, reason: WRITE_OUTSIDE_SESSION_REASON });
+  });
+
+  test("sessionRoot prefers an absolute OMP_SESSION_WORKTREE and ignores a relative one", () => {
+    const prev = process.env.OMP_SESSION_WORKTREE;
+    process.env.OMP_SESSION_WORKTREE = "/somewhere/wt";
+    try {
+      expect(sessionRoot({ cwd: "/elsewhere" })).toBe("/somewhere/wt");
+      process.env.OMP_SESSION_WORKTREE = "relative/wt";
+      expect(sessionRoot({ cwd: "/elsewhere" })).toBe("/elsewhere");
+    } finally {
+      if (prev === undefined) delete process.env.OMP_SESSION_WORKTREE;
+      else process.env.OMP_SESSION_WORKTREE = prev;
+    }
   });
 });
 
