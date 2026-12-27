@@ -350,6 +350,81 @@ describe("fix regressions at runInstall level", () => {
     expect(readFileSync(`${link}.bak`, "utf8")).toBe("custom profile append\n");
   });
 
+  test("ships unified mcp.json and symlinks it into profiles", async () => {
+    const t = tempDir("p0-mcp-");
+    const glmAgent = seedProfileHome(t, "glm");
+    const minimaxAgent = seedProfileHome(t, "minimax");
+    const capture = () => {
+      const lines: string[] = [];
+      return {
+        lines,
+        deps: { out: (l: string) => lines.push(l), err: () => {}, home: process.env.HOME ?? "/" },
+      };
+    };
+    const dry = capture();
+    expect(await runInstall(["--target", t, "--dry-run"], dry.deps)).toBe(0);
+    expect(dry.lines.some((l) => l.includes("agent/mcp.json") && l.includes("(install)"))).toBe(
+      true,
+    );
+    expect(existsSync(join(t, ".omp", "agent", "mcp.json"))).toBe(false);
+    expect(await runInstall(["--target", t])).toBe(0);
+    const canonicalPath = join(t, ".omp", "agent", "mcp.json");
+    const canonical = readFileSync(canonicalPath, "utf8");
+    const parsed = JSON.parse(canonical) as {
+      mcpServers: Record<string, { command?: string; args?: string[] }>;
+    };
+    expect(parsed.mcpServers["lean-ctx"]?.command).toBe("lean-ctx");
+    expect(parsed.mcpServers["lean-ctx"]?.args).toBeUndefined();
+    expect(Object.keys(parsed.mcpServers)).toContain("context-mode");
+    for (const agentDir of [glmAgent, minimaxAgent]) {
+      const link = join(agentDir, "mcp.json");
+      expect(readlinkSync(link)).toBe("../../../agent/mcp.json");
+      expect(readFileSync(link, "utf8")).toBe(canonical);
+    }
+    const manifest = readFileSync(
+      join(t, ".omp", "plugins", "oh-my-pi-integration.manifest"),
+      "utf8",
+    );
+    expect(manifest).toContain("agent/mcp.json");
+    const again = capture();
+    expect(await runInstall(["--target", t, "--dry-run"], again.deps)).toBe(0);
+    expect(
+      again.lines.some((l) => l.includes("agent/mcp.json") && l.includes("(up to date)")),
+    ).toBe(true);
+  });
+
+  test("updates an owned mcp.json that drifted from the canonical source", async () => {
+    const t = tempDir("p0-mcp-drift-");
+    expect(await runInstall(["--target", t])).toBe(0);
+    const dst = join(t, ".omp", "agent", "mcp.json");
+    const canonical = readFileSync(dst, "utf8");
+    writeFileSync(dst, canonical.replace('"lean-ctx"', '"/usr/local/bin/lean-ctx"'));
+    const manifestPath = join(t, ".omp", "plugins", "oh-my-pi-integration.manifest");
+    const driftSha = await fileSha(dst);
+    const lines = readFileSync(manifestPath, "utf8")
+      .split("\n")
+      .map((l) =>
+        l.endsWith("agent/mcp.json") ? `F ${driftSha} ${l.split(" ").slice(2).join(" ")}` : l,
+      );
+    writeFileSync(manifestPath, lines.join("\n"));
+    expect(await runInstall(["--target", t])).toBe(0);
+    expect(readFileSync(dst, "utf8")).toBe(canonical);
+  });
+
+  test("keeps a diverged profile mcp.json and swaps it only under --force", async () => {
+    const t = tempDir("p0-mcp-diverge-");
+    const agentDir = seedProfileHome(t, "glm");
+    await runInstall(["--target", t]);
+    const link = join(agentDir, "mcp.json");
+    rmSync(link);
+    writeFileSync(link, "{custom}\n");
+    await runInstall(["--target", t]);
+    expect(readFileSync(link, "utf8")).toBe("{custom}\n");
+    await runInstall(["--target", t, "--force"]);
+    expect(readFileSync(link, "utf8")).toContain('"lean-ctx"');
+    expect(readFileSync(`${link}.bak`, "utf8")).toBe("{custom}\n");
+  });
+
   test("keeps a diverged profile AGENTS.md and swaps it only under --force", async () => {
     const t = tempDir("p0-agents-diverge-");
     seedProfileHome(t, "minimax");

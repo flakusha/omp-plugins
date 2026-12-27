@@ -96,6 +96,7 @@ export const HELP_TEXT = `# install.ts — Install the oh-my-pi integration bund
 # Laydown (relative to TARGET):
 #   TARGET/.omp/agent/AGENTS.md                      omp-specific global agent rules
 #   TARGET/.omp/agent/config.yml                       agent config scaffold
+#   TARGET/.omp/agent/mcp.json                         unified MCP servers (PATH-form lean-ctx)
 #   TARGET/.omp/agent/APPEND_SYSTEM.md                harness routing & intercom norm (appended to the system prompt,
 #                                                  profiles link it — keeps the default template)
 #   TARGET/.omp/agent/extensions/index.ts              integration extension
@@ -115,7 +116,7 @@ export const HELP_TEXT = `# install.ts — Install the oh-my-pi integration bund
 #                                                  profiles/<name>/agent/config.fragment.yml,
 #                                                  or shipped verbatim when the profile ships
 #                                                  its own config.yml (full override)
-#   TARGET/.omp/profiles/<name>/agent/{AGENTS.md,APPEND_SYSTEM.md}
+#   TARGET/.omp/profiles/<name>/agent/{AGENTS.md,APPEND_SYSTEM.md,mcp.json}
 #                                                  symlinks to the canonical
 #                                                  agent/ copies — one universal
 #                                                  document each, zero per-profile drift
@@ -683,6 +684,12 @@ async function syncAgentPayloads(ctx: InstallCtx): Promise<void> {
     join(ctx.agentDir, "APPEND_SYSTEM.md"),
     `${ctx.rlob}agent/APPEND_SYSTEM.md`,
   );
+  await syncFile(
+    ctx,
+    join(ctx.repoRoot, "agent", "mcp.json"),
+    join(ctx.agentDir, "mcp.json"),
+    `${ctx.rlob}agent/mcp.json`,
+  );
   for (const [srcRel, dstRel] of AGENT_PAYLOADS) {
     await syncFile(
       ctx,
@@ -795,7 +802,7 @@ async function syncProfileConfigFragment(
 }
 
 /**
- * Point a profile's canonical file (`AGENTS.md`, `APPEND_SYSTEM.md`) at the
+ * Point a profile's canonical file (`AGENTS.md`, `APPEND_SYSTEM.md`, `mcp.json`) at the
  * default `agent/` copy so every profile loads the identical document with
  * zero drift. A missing link is created; a regular file with byte-identical
  * content (a previous per-profile copy) is swapped for the link; a diverged
@@ -853,7 +860,7 @@ function syncOneProfileSymlinks(ctx: InstallCtx, name: string): void {
     return;
   }
   ctx.deps.out(`==> profile runtime symlinks: ${name}`);
-  for (const fileName of ["AGENTS.md", "APPEND_SYSTEM.md"]) {
+  for (const fileName of ["AGENTS.md", "APPEND_SYSTEM.md", "mcp.json"]) {
     syncCanonicalFileLink(ctx, profileAgentDir, fileName);
   }
   for (const sub of PROFILE_RUNTIME_SUBDIRS) {

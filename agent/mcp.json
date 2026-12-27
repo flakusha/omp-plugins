@@ -22,8 +22,7 @@
       "type": "stdio"
     },
     "lean-ctx": {
-      "args": [],
-      "command": "/usr/local/bin/lean-ctx",
+      "command": "lean-ctx",
       "type": "stdio"
     },
     "serena": {
